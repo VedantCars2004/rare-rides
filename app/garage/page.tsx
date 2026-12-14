@@ -10,6 +10,8 @@ import {
   SlidersHorizontal,
   Zap,
 } from "lucide-react";
+import CarInspection from "@/components/CarInspection";
+import type { Car } from "@/lib/game";
 import RequirePlayer from "@/components/RequirePlayer";
 import { useGarage } from "@/components/GameProvider";
 import {
@@ -38,6 +40,7 @@ function Collection() {
   const [tier, setTier] = useState<Tier | "All">("All");
   const [sort, setSort] = useState<SortOrder>("recent");
   const [query, setQuery] = useState("");
+  const [inspected, setInspected] = useState<Car | null>(null);
   const stats = collectionStats(data?.spots || []);
   const cars = filterCars(data?.spots || [], tier, sort, query);
   return (
@@ -133,7 +136,7 @@ function Collection() {
           {cars.length ? (
             <div className="card-grid">
               {cars.map((car) => (
-                <CarCard key={car.id} car={car} />
+                <CarCard key={car.id} car={car} onInspect={setInspected} />
               ))}
             </div>
           ) : (
@@ -175,6 +178,7 @@ function Collection() {
       ) : !error && !loading ? (
         <EmptyState />
       ) : null}
+      <CarInspection car={inspected} onClose={() => setInspected(null)} />
       <p className="garage-note">
         Vehicle art is illustrative. Your camera photos are used for
         identification and are not stored by Rare Rides.

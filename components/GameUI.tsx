@@ -131,7 +131,13 @@ export function CarSilhouette({ make }: { make: string }) {
     </div>
   );
 }
-export function CarCard({ car }: { car: Car }) {
+export function CarCard({
+  car,
+  onInspect,
+}: {
+  car: Car;
+  onInspect?: (car: Car) => void;
+}) {
   return (
     <article className={`car-card tier-${tierFor(car.rarity).toLowerCase()}`}>
       <div className="car-card-top">
@@ -156,6 +162,17 @@ export function CarCard({ car }: { car: Car }) {
           <span>{spottedDate(car.createdAt) || "Date unavailable"}</span>
         </div>
         {car.why && <p className="car-description">{car.why}</p>}
+        {onInspect && (
+          <button
+            type="button"
+            className="car-inspect"
+            aria-label={`Inspect ${car.make} ${car.model}`}
+            onClick={() => onInspect(car)}
+          >
+            Inspect collectible
+            <ArrowUpRight size={15} />
+          </button>
+        )}
       </div>
     </article>
   );

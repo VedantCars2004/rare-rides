@@ -20,8 +20,13 @@ import {
 } from "lucide-react";
 import { useGarage } from "./GameProvider";
 import { RarityBadge } from "./GameUI";
-import { tierFor, type Car } from "@/lib/game";
-type Result = Car & { duplicate?: boolean };
+import { useGame } from "./GameExperience";
+import { progression, tierFor, type Car } from "@/lib/game";
+type Result = Car & {
+  duplicate?: boolean;
+  previousPoints?: number;
+  totalPoints?: number;
+};
 const messages = [
   "Reading the vehicle’s details…",
   "Identifying make and model…",
@@ -35,6 +40,8 @@ export default function Spot() {
     request = useRef(0),
     starting = useRef(false);
   const { refresh } = useGarage();
+  const { play } = useGame();
+  const [revealed, setRevealed] = useState(false);
   const [photo, setPhoto] = useState<Blob | null>(null),
     [preview, setPreview] = useState(""),
     [camera, setCamera] = useState(false),
@@ -88,6 +95,7 @@ export default function Spot() {
     setError("");
     setPhoto(null);
     setResult(null);
+    setRevealed(false);
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error(
@@ -207,8 +215,38 @@ export default function Spot() {
     stop();
     setPhoto(null);
     setResult(null);
+    setRevealed(false);
     setError("");
   }
+  if (result && !result.duplicate && !revealed)
+    return (
+      <section className="discovery-lock" aria-live="polite">
+        <p className="eyebrow">DISCOVERY SECURED</p>
+        <h2>One for the collection.</h2>
+        <p>Your sighting is saved. Open the card to meet your newest ride.</p>
+        <div className="sealed-collectible" aria-hidden="true">
+          <Sparkles />
+          <span>RARE / RIDES</span>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          data-silent
+          onClick={() => {
+            setRevealed(true);
+            play("reveal");
+          }}
+        >
+          <Sparkles size={19} />
+          Reveal discovery
+          <ArrowRight size={18} />
+        </button>
+        <small>
+          Already saved to your garage. No additional action is needed to keep
+          it.
+        </small>
+      </section>
+    );
   if (result)
     return (
       <section
@@ -237,6 +275,17 @@ export default function Spot() {
               : "One more story for your collection."}
           </p>
         </div>
+        {!result.duplicate &&
+          typeof result.previousPoints === "number" &&
+          typeof result.totalPoints === "number" &&
+          progression(result.totalPoints).level >
+            progression(result.previousPoints).level && (
+            <div className="reward-level-up">
+              <Sparkles size={20} />
+              <span>LEVEL UP</span>
+              <strong>Level {progression(result.totalPoints).level}</strong>
+            </div>
+          )}
         <article className="reveal-card">
           <div className="reveal-card-top">
             <RarityBadge rarity={result.rarity || 1} />

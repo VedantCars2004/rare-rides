@@ -136,6 +136,12 @@ async function noOverflow(page: Page) {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+  if (await page.locator(".menu-view").count())
+    expect(
+      await page
+        .locator(".menu-view")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
 }
 async function accessibility(page: Page) {
   const result = await new AxeBuilder({ page })
@@ -149,21 +155,53 @@ async function accessibility(page: Page) {
   ).toEqual([]);
 }
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(
+    () =>
+      !localStorage.getItem("rare-rides-game-preferences-v1") &&
+      localStorage.setItem(
+        "rare-rides-game-preferences-v1",
+        JSON.stringify({
+          sound: false,
+          motion: false,
+          lowGraphics: true,
+          paint: "#c5f65b",
+        }),
+      ),
+  );
   await mockApis(page);
 });
-test("landing, navigation, and narrow viewports", async ({ page }) => {
+test("game title screen, mission dialog, and narrow viewports", async ({
+  page,
+}) => {
   await page.goto("/");
+  await expect(page.getByRole("link", { name: /Start game/ })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "THE WORLD IS YOUR GARAGE." }),
+    page.getByRole("heading", { name: "RARE RIDES." }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "How it works", exact: true }).click();
-  await expect(page).toHaveURL(/#how-it-works/);
+  await page.getByRole("button", { name: "Mission briefing" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "The world is your garage." }),
+  ).toBeVisible();
   await accessibility(page);
-  for (const width of [320, 360, 390, 768, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  for (const [width, height] of [
+    [320, 568],
+    [360, 740],
+    [390, 844],
+    [768, 1024],
+    [844, 390],
+    [1440, 1000],
+  ]) {
+    await page.setViewportSize({ width, height });
     await noOverflow(page);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight <= innerHeight,
+      ),
+    ).toBe(true);
   }
-  await page.getByRole("link", { name: "Start Hunting", exact: true }).click();
+  await page.getByRole("link", { name: /Start game/ }).click();
   await expect(
     page.getByRole("heading", { name: "Your hunt starts here." }),
   ).toBeVisible();
@@ -191,8 +229,9 @@ test("dashboard uses real response totals, levels, and evidence-based milestones
     "Level 2 progress",
   );
   await expect(page.getByText("11 XP to Level 3")).toBeVisible();
-  await expect(page.locator(".stat-card").nth(2)).toContainText("1");
-  await expect(page.locator(".stat-card").nth(3)).toContainText("#2");
+  await expect(page.locator(".lobby-stat").nth(2)).toContainText("1");
+  await expect(page.locator(".lobby-stat").nth(3)).toContainText("#2");
+  await page.getByRole("button", { name: /Your milestones/ }).click();
   await expect(page.locator(".achievement.unlocked")).toHaveCount(5);
   await expect(
     page.getByText("No challenge rewards or completion tracking."),
@@ -261,7 +300,7 @@ test("optional stats failure keeps homepage usable", async ({ page }) => {
     page.getByRole("link", { name: "Start Hunt", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "The rarity guide" }),
+    page.getByRole("button", { name: /Field guide/i }),
   ).toBeVisible();
 });
 test("driver tag onboarding, conflict, and successful edit", async ({
@@ -363,8 +402,12 @@ test("live camera, capture, retake, loading, legendary reveal, and duplicate", a
   await expect.poll(() => submissions.length).toBe(1);
   await submissions[0].fulfill({
     status: 200,
-    json: { ...cars[1], points: 100 },
+    json: { ...cars[1], points: 100, previousPoints: 239, totalPoints: 339 },
   });
+  await page
+    .getByRole("button", { name: "Reveal discovery", exact: true })
+    .click();
+  await expect(page.locator(".reward-level-up")).toContainText("Level 3");
   await expect(
     page.getByText("Added to Garage", { exact: true }),
   ).toBeVisible();
@@ -439,7 +482,7 @@ test("reduced motion disables decorative animations", async ({ page }) => {
   await page.goto("/");
   expect(
     await page
-      .locator(".hero-float")
+      .locator(".game-view-content")
       .first()
       .evaluate((el) => getComputedStyle(el).animationName),
   ).toBe("none");
@@ -544,10 +587,192 @@ test("leaderboard requires sign-in and the landing page reveals no player rankin
   });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "A leaderboard with your people." }),
+    page.getByRole("heading", { name: "RARE RIDES." }),
   ).toBeVisible();
   expect(rankingRequests).toBe(0);
   await page.goto("/leaderboard");
   await expect(page).toHaveURL(/\/login$/);
   expect(rankingRequests).toBe(0);
+});
+
+test("collectibles can be inspected and featured in the showroom", async ({
+  page,
+}) => {
+  await authenticate(page);
+  await page.goto("/garage");
+  await page
+    .getByRole("button", { name: "Inspect Ferrari 250 GTO", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Ferrari 250 GTO",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("100 XP");
+  await expect(dialog).toContainText("Original stylized illustration");
+  await dialog.getByRole("button", { name: "Display in showroom" }).click();
+  await expect(page).toHaveURL("http://127.0.0.1:3000/");
+  await expect(page.locator(".showroom-feature")).toContainText("250 GTO");
+  await page.getByRole("button", { name: "Next collected ride" }).click();
+  await expect(page.locator(".showroom-feature")).toContainText("Corolla");
+  await page.getByRole("button", { name: "Previous collected ride" }).click();
+  await expect(page.locator(".showroom-feature")).toContainText("250 GTO");
+  await accessibility(page);
+});
+test("game settings persist, dialogs support Escape, and paint is cosmetic", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Start game/ }).waitFor();
+  const settings = page.getByRole("button", {
+    name: "Game settings",
+    exact: true,
+  });
+  await settings.click();
+  let dialog = page.getByRole("dialog", { name: "Game settings", exact: true });
+  await expect(
+    dialog.getByRole("button", { name: "Interface sound", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await dialog
+    .getByRole("button", { name: "Interface sound", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("button", { name: "Interface sound", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await accessibility(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeVisible();
+  await expect(settings).toBeFocused();
+  await page
+    .getByRole("button", { name: "Signal orange showroom paint", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Signal orange showroom paint",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+  // A client-side route change preserves preferences without changing game data.
+  await page.getByRole("link", { name: /Start game/ }).click();
+  await settings.click();
+  dialog = page.getByRole("dialog", { name: "Game settings", exact: true });
+  await expect(
+    dialog.getByRole("button", { name: "Interface sound", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  expect(
+    await page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("rare-rides-game-preferences-v1") || "{}",
+        ).paint,
+    ),
+  ).toBe("#fa8e51");
+});
+test("game remains usable without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      if (type === "webgl2" || type === "webgl") return null;
+      return original.apply(this, [type, ...args] as Parameters<
+        typeof original
+      >);
+    } as typeof original;
+  });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Start game/ })).toBeVisible();
+  await expect(page.locator(".garage-stage")).toHaveAttribute(
+    "data-renderer",
+    "fallback",
+  );
+  await expect(
+    page.getByText("ILLUSTRATED SHOWROOM", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "How to play", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Your next great find." }),
+  ).toBeVisible();
+});
+
+test("showroom camera and cosmetic paint change the rendered scene", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Start game", exact: true }).waitFor();
+  await expect(page.locator(".garage-stage")).not.toHaveAttribute(
+    "data-renderer",
+    "loading",
+  );
+  if (
+    (await page.locator(".garage-stage").getAttribute("data-renderer")) ===
+    "fallback"
+  ) {
+    await expect(
+      page.getByRole("button", { name: "Rotate showroom right" }),
+    ).toBeDisabled();
+    return;
+  }
+  const canvas = page.locator(".garage-canvas canvas");
+  const before = await canvas.screenshot();
+  await page.getByRole("button", { name: "Rotate showroom right" }).click();
+  const rotated = await canvas.screenshot();
+  expect(rotated.equals(before)).toBe(false);
+  await page
+    .getByRole("button", { name: "Signal orange showroom paint" })
+    .click();
+  const painted = await canvas.screenshot();
+  expect(painted.equals(rotated)).toBe(false);
+  await page
+    .getByRole("button", { name: "Game settings", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Game settings", exact: true })
+    .getByRole("button", { name: "Interface sound", exact: true })
+    .click();
+  await page.reload();
+  await page.getByRole("link", { name: "Start game", exact: true }).waitFor();
+  await expect(
+    page.getByRole("button", { name: "Signal orange showroom paint" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("button", { name: "Game settings", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "Game settings", exact: true })
+      .getByRole("button", { name: "Interface sound", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+test("unsupported fullscreen gives guidance without blocking the game", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Start game", exact: true }).waitFor();
+  await page.evaluate(() =>
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      value: undefined,
+      configurable: true,
+    }),
+  );
+  await page
+    .getByRole("button", { name: "Game settings", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Game settings",
+    exact: true,
+  });
+  await dialog
+    .getByRole("button", { name: "Enter fullscreen", exact: true })
+    .click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Fullscreen is unavailable",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Start game", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your hunt starts here." }),
+  ).toBeVisible();
 });

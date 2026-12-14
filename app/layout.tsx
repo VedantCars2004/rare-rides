@@ -1,7 +1,7 @@
 import "./globals.css";
-import Link from "next/link";
-import { Zap, ArrowUpRight } from "lucide-react";
-import Navbar from "@/components/Navbar";
+import "./game.css";
+import GameApp from "@/components/GameApp";
+import { GameExperience } from "@/components/GameExperience";
 import { AuthProvider } from "@/components/AuthProvider";
 import { GameProvider } from "@/components/GameProvider";
 import localFont from "next/font/local";
@@ -22,6 +22,12 @@ export const metadata: Metadata = {
   description:
     "The real-world car-hunting game. Spot rare cars, collect unique rides, earn XP, and build a garage worth bragging about.",
   applicationName: "Rare Rides",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Rare Rides",
+  },
   icons: { icon: "/icon.svg" },
   openGraph: {
     title: "Rare Rides — The world is your garage.",
@@ -56,29 +62,9 @@ export default function RootLayout({
         </a>
         <AuthProvider>
           <GameProvider>
-            <Navbar />
-            <main id="main-content">{children}</main>
-            <footer className="site-footer shell">
-              <div>
-                <Link href="/" className="footer-brand">
-                  <Zap size={18} fill="currentColor" />
-                  RARE RIDES
-                </Link>
-                <p>The best collections start with a little curiosity.</p>
-              </div>
-              <div className="footer-links">
-                <Link href="/hunt">
-                  Go hunting
-                  <ArrowUpRight size={14} />
-                </Link>
-                <Link href="/leaderboard">Leaderboard</Link>
-                <span>AI rarity estimates. Real-world discoveries.</span>
-              </div>
-              <p className="footer-disclaimer">
-                Independent car-spotting game. No affiliation with vehicle
-                manufacturers. Capture safely and respect private property.
-              </p>
-            </footer>
+            <GameExperience>
+              <GameApp>{children}</GameApp>
+            </GameExperience>
           </GameProvider>
         </AuthProvider>
       </body>

@@ -38,7 +38,7 @@ Test Google OAuth and email links; session cookie/logout; driver tag collisions 
 
 ## UI and progression
 
-Pages: cinematic public home, personalized dashboard, `/hunt` live camera scanner, `/garage` collection, `/leaderboard` personal all-time friends rankings, `/profile` driver identity, and `/login` Google/email sign-in. Mobile navigation includes safe-area spacing and the central hunt action. Images and the display font are hosted locally; image source records are in `public/images/CREDITS.md`.
+Screens: full-viewport title screen and player garage lobby, `/hunt` live camera scanner, `/garage` collection, `/leaderboard` personal all-time friends rankings, `/profile` driver identity, and `/login` Google/email sign-in. A persistent game HUD and dock wrap every screen, with safe-area spacing and a central hunt action. Images and the display font are hosted locally; image source records are in `public/images/CREDITS.md`.
 
 `lib/game.ts` contains the shared deterministic progression, rarity tiers, collection filters, and achievements. Level thresholds are 0, 100, 250, 450, 700, 1000… XP; every next level requires 50 more XP. Levels use the existing profile points total. Rarity tiers are Common 1–2, Uncommon 3–5, Rare 6–7, Exotic 8–9, and Legendary 10. Car scoring remains rarity². Achievements derive from saved sightings, without extra XP. Daily Challenges is a clearly labeled, non-rewarding preview.
 
@@ -59,3 +59,13 @@ The existing GitHub repository is connected to Vercel. Pushing `main` triggers t
 On **Leaderboard**, enter a friend’s exact **Driver Tag** and select **Add friend**. Remove a driver from the same panel. The player always remains on their own board. Friendships use stable account IDs, so changing a Driver Tag preserves the connection. No notifications, requests, or reciprocal changes are sent.
 
 Memberships are stored additively at `profiles/{ownerUid}/friends/{friendUid}` with a creation timestamp. Existing profiles, scores, and sightings need no migration. All membership operations use the server-authenticated owner. The rankings API reads only that owner’s memberships and the corresponding profiles; it no longer queries the platform’s global player list. Both `/api/leaderboard` and `/api/friends` require authentication and return private, non-cacheable responses. Existing Firestore rules continue to deny direct client access, including to the new subcollection.
+
+## Game presentation
+
+The app opens directly into a garage lobby. There is no scrolling marketing home or website footer. Three.js loads on the first home-base visit and renders an original interactive showroom, with drag/arrow-key rotation, reset controls, and cosmetic paint changes. The same generic stylized model illustrates every selected collectible; it does not recreate the real photographed car. Devices without WebGL get an original SVG showroom and retain access to all collection and hunt functions.
+
+Collection cards open vehicle dossiers. **Display in showroom** features that saved car’s identity in the lobby; the carousel cycles only through the player’s actual saved cars. Milestones and the rarity guide open as keyboard-accessible dialogs. Interface sounds are off by default. Optional motion respects the operating system’s reduced-motion preference, graphics can use a lower pixel ratio, and the renderer pauses when a menu is open or the tab is hidden. Preferences are stored on the device; featuring a car is temporary display state.
+
+Successful scans are saved by the existing authenticated transaction before showing a sealed collectible. **Reveal discovery** unveils the real identification and awarded XP, and can play an optional short sound. The server returns the committed before/after XP totals so the level-up message uses the actual transaction. Duplicate scans keep their zero-XP response and skip the celebration. There is no additional claim request or second award.
+
+The app manifest enables a standalone presentation when added to a supported phone’s home screen. The fullscreen control uses the browser API when supported, with guidance when unavailable. Sign-in, identification, and saving still require a connection; the app does not claim offline play.

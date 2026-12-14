@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       .doc(encodeURIComponent(identity));
     const id = randomUUID();
     // Captures are used in memory for identification only.
-    await db.runTransaction(async (tx) => {
+    const earned = await db.runTransaction(async (tx) => {
       const [dupe, current] = await Promise.all([
         tx.get(unique),
         tx.get(profile),
@@ -92,8 +92,11 @@ export async function POST(req: Request) {
         points: FieldValue.increment(points),
         spots: FieldValue.increment(1),
       });
+      const previousPoints =
+        typeof current.data()?.points === "number" ? current.data()!.points : 0;
+      return { previousPoints, totalPoints: previousPoints + points };
     });
-    return Response.json({ id, ...car, points });
+    return Response.json({ id, ...car, points, ...earned });
   } catch (e) {
     if (e instanceof Error && e.message === "Already spotted!")
       return Response.json(

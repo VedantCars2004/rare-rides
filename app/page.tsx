@@ -1,2 +1,8 @@
-'use client';import Link from 'next/link';import {useUser} from '@/components/AuthProvider';import Spot from '@/components/Spot';import {useEffect,useState} from 'react';
-export default function Home(){const {user,loading}=useUser();const [hasProfile,P]=useState(false);useEffect(()=>{if(user)fetch('/api/garage').then(r=>r.ok?r.json():null).then(d=>P(!!d?.displayName)).catch(()=>P(false));else P(false)},[user]);return <><div className="grid md:grid-cols-2 gap-8 items-center mb-10"><section><p className="text-lime-300 font-bold tracking-widest text-xs">THE STREETS ARE YOUR GARAGE</p><h1 className="text-6xl md:text-7xl font-black tracking-tighter my-5">Spot it.<br/>Score it.<br/><span className="text-lime-300">Own the rank.</span></h1><p className="muted text-lg">Every car has a story. Find rare rides, earn points and climb the global leaderboard.</p></section><section className="panel"><div className="text-xs tracking-widest muted">RARITY / 10</div><div className="text-8xl font-black text-lime-300 my-4">10</div><div className="flex gap-1">{Array.from({length:10},(_,i)=><div key={i} className="h-3 flex-1 bg-lime-300 rounded"/>)}</div><p className="mt-5 font-bold">Legendary · 100 XP</p><p className="muted">Points = rarity²</p></section></div>{!loading&&user&&hasProfile?<Spot/>:<div className="panel"><h2 className="text-2xl font-bold mb-4">Ready to hunt?</h2><Link className="btn" href={!user?'/login':'/garage'}>{!user?'Sign in to play':'Choose display name'}</Link></div>}</>}
+"use client";
+import { useUser } from "@/components/AuthProvider";
+import Landing from "@/components/Landing";
+import Dashboard from "@/components/Dashboard";
+export default function Home() {
+  const { user } = useUser();
+  return user ? <Dashboard /> : <Landing />;
+}

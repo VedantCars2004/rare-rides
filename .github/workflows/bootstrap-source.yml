@@ -2,7 +2,7 @@ name: Bootstrap Rare Rides source
 on:
   push:
     paths:
-      - '.rare-rides-source.tar.gz.base64'
+      - '.rare-rides-source.tar.br.base64'
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,8 +17,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base64 --decode .rare-rides-source.tar.gz.base64 | tar -xz
-          rm .rare-rides-source.tar.gz.base64
+          node -e "const fs=require('node:fs');const zlib=require('node:zlib');fs.writeFileSync('/tmp/rare-rides-source.tar',zlib.brotliDecompressSync(Buffer.from(fs.readFileSync('.rare-rides-source.tar.br.base64','utf8'),'base64')))"
+          tar -xf /tmp/rare-rides-source.tar
+          rm .rare-rides-source.tar.br.base64
           rm .github/workflows/bootstrap-source.yml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

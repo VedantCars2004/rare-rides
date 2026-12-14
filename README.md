@@ -1,6 +1,6 @@
 # Rare Rides
 
-A mobile-first car-spotting game built with **Next.js 15 App Router, TypeScript, Tailwind CSS, Firebase Authentication, Firestore**, and a configurable server-only vision LLM (Google Gemini by default). Public leaderboard, private garage, rarity scoring, unique display names.
+A mobile-first car-spotting game built with **Next.js 15 App Router, TypeScript, Tailwind CSS, Firebase Authentication, Firestore**, and a configurable server-only vision LLM (Google Gemini by default). Friends leaderboard, private garage, rarity scoring, unique display names.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ Import this GitHub repository into Vercel and add all `.env.local` values to Ver
 
 Car identification returns validated JSON `{valid,make,model,generation_or_years,rarity,why}`. Rarity 1–10, and **points = rarity²** calculated only on the server. Examples: rarity 1 = 1 XP, 5 = 25 XP, 10 = 100 XP. Missing cars earn no points. AI JSON parsing is Zod validated and retried once on malformed responses. Production estimates are not verified automotive records.
 
-- Public leaderboard shows top 100 players by points.
+- The private leaderboard shows only the signed-in player and drivers they explicitly add by exact Driver Tag (up to 100 friends), including players with zero XP. Friend lists are directional; adding a driver does not change that driver’s list.
 - A signed-in user must choose a unique driver tag (stored in the existing displayName field) (3–20 ASCII letters, digits or underscores, case-insensitive uniqueness). Basic English profanity filter, not guaranteed comprehensive.
 - Live camera capture via getUserMedia (HTTPS or localhost); no gallery picker. Captures are resized to 1200px JPEG. The server requires a photo, but cannot prove it came from a live camera against a modified client.
 - Each account earns points once per normalized AI make/model/generation. Firestore transactions prevent concurrent duplicate awards. AI naming variations may bypass this; existing legacy sightings need migration before enabling this on an existing database.
@@ -34,11 +34,11 @@ The app uses HttpOnly `Secure` `SameSite=Lax` Firebase session cookies. Auth end
 
 ## Smoke tests
 
-Test Google OAuth and email links; session cookie/logout; driver tag collisions and profanity; photo submissions and rejection of text-only submissions and forged MIME; 1/5/10 scoring; invalid car no XP; repeat vehicle with a different photo and concurrent duplicate attempts; public leaderboard; another user's garage; AI failures; provider quota errors; Vercel deployment.
+Test Google OAuth and email links; session cookie/logout; driver tag collisions and profanity; photo submissions and rejection of text-only submissions and forged MIME; 1/5/10 scoring; invalid car no XP; repeat vehicle with a different photo and concurrent duplicate attempts; friends leaderboard; another user's garage; AI failures; provider quota errors; Vercel deployment.
 
 ## UI and progression
 
-Pages: cinematic public home, personalized dashboard, `/hunt` live camera scanner, `/garage` collection, `/leaderboard` all-time top 100, `/profile` driver identity, and `/login` Google/email sign-in. Mobile navigation includes safe-area spacing and the central hunt action. Images and the display font are hosted locally; image source records are in `public/images/CREDITS.md`.
+Pages: cinematic public home, personalized dashboard, `/hunt` live camera scanner, `/garage` collection, `/leaderboard` personal all-time friends rankings, `/profile` driver identity, and `/login` Google/email sign-in. Mobile navigation includes safe-area spacing and the central hunt action. Images and the display font are hosted locally; image source records are in `public/images/CREDITS.md`.
 
 `lib/game.ts` contains the shared deterministic progression, rarity tiers, collection filters, and achievements. Level thresholds are 0, 100, 250, 450, 700, 1000… XP; every next level requires 50 more XP. Levels use the existing profile points total. Rarity tiers are Common 1–2, Uncommon 3–5, Rare 6–7, Exotic 8–9, and Legendary 10. Car scoring remains rarity². Achievements derive from saved sightings, without extra XP. Daily Challenges is a clearly labeled, non-rewarding preview.
 
@@ -53,3 +53,9 @@ Browser tests mock Firebase identity, session, garage, leaderboard, profile, and
 ## Delivery
 
 The existing GitHub repository is connected to Vercel. Pushing `main` triggers the production deployment at https://rare-rides.vercel.app. Keep service account JSON files and local environment files out of Git; `.gitignore` explicitly excludes Firebase Admin credential downloads.
+
+## Friends leaderboard
+
+On **Leaderboard**, enter a friend’s exact **Driver Tag** and select **Add friend**. Remove a driver from the same panel. The player always remains on their own board. Friendships use stable account IDs, so changing a Driver Tag preserves the connection. No notifications, requests, or reciprocal changes are sent.
+
+Memberships are stored additively at `profiles/{ownerUid}/friends/{friendUid}` with a creation timestamp. Existing profiles, scores, and sightings need no migration. All membership operations use the server-authenticated owner. The rankings API reads only that owner’s memberships and the corresponding profiles; it no longer queries the platform’s global player list. Both `/api/leaderboard` and `/api/friends` require authentication and return private, non-cacheable responses. Existing Firestore rules continue to deny direct client access, including to the new subcollection.

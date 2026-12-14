@@ -21,20 +21,19 @@ import {
   RarityGuide,
   SectionHeading,
 } from "./GameUI";
-import { collectionStats, formatNumber, type Driver } from "@/lib/game";
+import type { LeagueDriver } from "@/lib/league";
+import { collectionStats, formatNumber } from "@/lib/game";
 export default function Dashboard() {
   const { data, loading, error, refresh } = useGarage();
-  const [ranks, setRanks] = useState<Driver[]>([]);
+  const [ranks, setRanks] = useState<LeagueDriver[]>([]);
   useEffect(() => {
-    fetch("/api/leaderboard")
+    fetch("/api/leaderboard", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then(setRanks)
       .catch(() => {});
   }, []);
   const stats = collectionStats(data?.spots || []);
-  const rank = data?.displayName
-    ? ranks.findIndex((d) => d.name === data.displayName)
-    : -1;
+  const rank = ranks.findIndex((d) => d.isYou);
   return (
     <div className="shell page-content">
       <div className="page-title">
@@ -104,7 +103,7 @@ export default function Dashboard() {
             },
             {
               icon: Trophy,
-              label: "Global rank",
+              label: "Friends rank",
               value: rank >= 0 ? `#${rank + 1}` : "—",
             },
           ].map(({ icon: Icon, label, value }) => (

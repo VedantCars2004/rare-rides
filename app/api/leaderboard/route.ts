@@ -1,23 +1,21 @@
-import { firestore } from "@/lib/firebase/admin";
+import { requireUser } from "@/lib/api";
+import { getLeague } from "@/lib/firebase/league";
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 export async function GET() {
+  const uid = await requireUser();
+  if (!uid)
+    return Response.json(
+      { error: "Sign in to see your friends leaderboard." },
+      { status: 401, headers },
+    );
   try {
-    const docs = await firestore()
-      .collection("profiles")
-      .orderBy("points", "desc")
-      .limit(100)
-      .get();
-    const rows = docs.docs
-      .map((d) => ({
-        name: d.data().displayName || "Driver",
-        points: d.data().points || 0,
-        spots: d.data().spots || 0,
-      }))
-      .sort((a, b) => b.points - a.points);
-    return Response.json(rows, {
-      headers: { "Cache-Control": "public,max-age=0,s-maxage=30" },
-    });
+    return Response.json(await getLeague(uid), { headers });
   } catch {
-    return Response.json({ error: "Leaderboard unavailable" }, { status: 503 });
+    return Response.json(
+      { error: "Leaderboard unavailable" },
+      { status: 503, headers },
+    );
   }
 }

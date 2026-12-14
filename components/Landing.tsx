@@ -140,7 +140,7 @@ export default function Landing() {
                 n: "03",
                 icon: Trophy,
                 title: "Claim your next collectible.",
-                text: "Earn XP for each unique car. Grow your garage and climb the global ranks.",
+                text: "Earn XP for each unique car. Grow your garage and compete with your friends.",
               },
             ].map(({ n, icon: Icon, title, text }) => (
               <article className="step-card" key={n}>

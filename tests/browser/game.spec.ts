@@ -59,10 +59,10 @@ const garage = {
   spots: cars,
 };
 const board = [
-  { name: "Grid_Leader", points: 450, spots: 10 },
-  { name: "Test_Driver", points: 239, spots: 5 },
-  { name: "Night_Scout", points: 100, spots: 1 },
-  { name: "Road_Runner", points: 25, spots: 1 },
+  { id: "leader", name: "Grid_Leader", points: 450, spots: 10, isYou: false },
+  { id: "ui-driver", name: "Test_Driver", points: 239, spots: 5, isYou: true },
+  { id: "scout", name: "Night_Scout", points: 100, spots: 1, isYou: false },
+  { id: "runner", name: "Road_Runner", points: 25, spots: 1, isYou: false },
 ];
 async function mockApis(page: Page) {
   // These fixtures never contact Firebase, Gemini, or production APIs.
@@ -72,6 +72,9 @@ async function mockApis(page: Page) {
   await page.route("**/api/auth/**", (r) => r.fulfill({ json: { ok: true } }));
   await page.route("**/api/garage", (r) => r.fulfill({ json: garage }));
   await page.route("**/api/leaderboard", (r) => r.fulfill({ json: board }));
+  await page.route("**/api/friends", (r) =>
+    r.fulfill({ json: board.filter((driver) => !driver.isYou) }),
+  );
   await page.route("**/identitytoolkit.googleapis.com/**", (r) =>
     r.fulfill({
       json: {
@@ -299,12 +302,12 @@ test("rankings show podium, current player, and empty/error states", async ({
   await page.goto("/leaderboard");
   await expect(page.locator(".podium-card")).toHaveCount(3);
   await expect(page.locator(".current-player")).toContainText("Test_Driver");
-  await expect(page.getByText("You’re #2 on the grid.")).toBeVisible();
+  await expect(page.getByText("You’re #2 among your friends.")).toBeVisible();
   await accessibility(page);
   await noOverflow(page);
   await page.route("**/api/leaderboard", (r) => r.fulfill({ json: [] }));
   await page.reload();
-  await expect(page.getByText("The starting grid is yours.")).toBeVisible();
+  await expect(page.getByText("Make a name for yourself.")).toBeVisible();
   await page.route("**/api/leaderboard", (r) =>
     r.fulfill({ status: 503, json: { error: "Unavailable" } }),
   );
@@ -440,4 +443,111 @@ test("reduced motion disables decorative animations", async ({ page }) => {
       .first()
       .evaluate((el) => getComputedStyle(el).animationName),
   ).toBe("none");
+});
+
+test("friends can be added and removed from a personal leaderboard", async ({
+  page,
+}) => {
+  await authenticate(page);
+  let friends = [board[0]];
+  await page.route("**/api/leaderboard", (route) =>
+    route.fulfill({
+      json: [...friends, board[1]].sort((a, b) => b.points - a.points),
+    }),
+  );
+  await page.route("**/api/friends", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      if (body.name === "Missing_Driver")
+        return route.fulfill({
+          status: 404,
+          json: { error: "No driver found with that tag." },
+        });
+      if (body.name === "Test_Driver")
+        return route.fulfill({
+          status: 400,
+          json: { error: "You’re already on your own leaderboard." },
+        });
+      if (!friends.some((friend) => friend.id === board[2].id))
+        friends.push(board[2]);
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (route.request().method() === "DELETE") {
+      const body = route.request().postDataJSON();
+      friends = friends.filter((friend) => friend.id !== body.id);
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: friends });
+  });
+  await page.goto("/leaderboard");
+  await expect(page.locator(".ranking-row:not(.ranking-header)")).toHaveCount(
+    2,
+  );
+  await expect(page.locator(".ranking-table")).not.toContainText("Road_Runner");
+  await page
+    .getByLabel("Friend’s Driver Tag", { exact: true })
+    .fill("Missing_Driver");
+  await page.getByRole("button", { name: "Add friend", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "No driver found",
+  );
+  await page
+    .getByLabel("Friend’s Driver Tag", { exact: true })
+    .fill("Test_Driver");
+  await page.getByRole("button", { name: "Add friend", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "already on your own",
+  );
+  await page
+    .getByLabel("Friend’s Driver Tag", { exact: true })
+    .fill("Night_Scout");
+  await page.getByRole("button", { name: "Add friend", exact: true }).click();
+  await expect(page.locator(".ranking-row:not(.ranking-header)")).toHaveCount(
+    3,
+  );
+  await expect(page.locator(".friends-list")).toContainText("Night_Scout");
+  await page
+    .getByLabel("Friend’s Driver Tag", { exact: true })
+    .fill("Night_Scout");
+  await page.getByRole("button", { name: "Add friend", exact: true }).click();
+  await expect(page.locator(".ranking-row:not(.ranking-header)")).toHaveCount(
+    3,
+  );
+  await page
+    .getByRole("button", { name: "Remove Grid_Leader", exact: true })
+    .click();
+  await expect(page.locator(".ranking-table")).not.toContainText("Grid_Leader");
+  await expect(page.getByText("You’re #1 among your friends.")).toBeVisible();
+  await accessibility(page);
+  await noOverflow(page);
+  await page
+    .getByRole("button", { name: "Remove Night_Scout", exact: true })
+    .click();
+  await expect(page.locator(".ranking-row:not(.ranking-header)")).toHaveCount(
+    1,
+  );
+  await expect(
+    page.getByText(
+      "Your crew starts with you. Add a friend above to start the competition.",
+    ),
+  ).toBeVisible();
+  await expect(page.locator(".ranking-table")).toContainText("Test_Driver");
+  await expect(page.locator(".podium-card")).toHaveCount(0);
+});
+test("leaderboard requires sign-in and the landing page reveals no player rankings", async ({
+  page,
+}) => {
+  let rankingRequests = 0;
+  await page.route("**/api/leaderboard", (route) => {
+    rankingRequests++;
+    return route.fulfill({ status: 401, json: { error: "Sign in first" } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "A leaderboard with your people." }),
+  ).toBeVisible();
+  expect(rankingRequests).toBe(0);
+  await page.goto("/leaderboard");
+  await expect(page).toHaveURL(/\/login$/);
+  expect(rankingRequests).toBe(0);
 });

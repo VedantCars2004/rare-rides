@@ -1,56 +1,68 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Crown, Flag, Trophy, Zap } from "lucide-react";
 import { useGarage } from "@/components/GameProvider";
 import { EmptyState, ErrorNotice } from "@/components/GameUI";
-import { formatNumber, initials, progression, type Driver } from "@/lib/game";
-export default function Board() {
-  const [rows, setRows] = useState<Driver[]>([]),
+import RequirePlayer from "@/components/RequirePlayer";
+import Friends from "@/components/Friends";
+import type { LeagueDriver } from "@/lib/league";
+import { formatNumber, initials, progression } from "@/lib/game";
+export default function LeaderboardPage() {
+  return (
+    <RequirePlayer>
+      <Board />
+    </RequirePlayer>
+  );
+}
+function Board() {
+  const [rows, setRows] = useState<LeagueDriver[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
   const { data } = useGarage();
+  const loadVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     setError("");
     setLoading(true);
     try {
-      const response = await fetch("/api/leaderboard");
+      const response = await fetch("/api/leaderboard", { cache: "no-store" });
       if (!response.ok)
         throw Error("The leaderboard is taking a pit stop. Please try again.");
-      setRows(await response.json());
+      const rows = await response.json();
+      if (version === loadVersion.current) setRows(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Leaderboard unavailable.");
+      if (version === loadVersion.current)
+        setError(e instanceof Error ? e.message : "Leaderboard unavailable.");
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     void load();
   }, [load]);
-  const index = data?.displayName
-    ? rows.findIndex((r) => r.name === data.displayName)
-    : -1;
+  const index = rows.findIndex((r) => r.isYou);
   return (
     <div className="shell page-content">
       <div className="page-title">
         <div>
           <p className="eyebrow text-lime">
             <Flag size={14} />
-            THE GLOBAL STARTING GRID
+            YOUR FRIENDS. YOUR STARTING GRID.
           </p>
           <h1>
-            The leaderboard<span className="text-lime">.</span>
+            Friends leaderboard<span className="text-lime">.</span>
           </h1>
           <p className="muted">
-            Great discoveries. Well-earned places. A little friendly
-            competition.
+            Your crew, ranked by all-time XP. Every unique discovery counts.
           </p>
         </div>
         <span className="ranking-period">
           <span className="live-dot" />
-          ALL-TIME / TOP 100
+          ALL-TIME / FRIENDS
         </span>
       </div>
+      <Friends onChanged={() => void load()} />
       {error ? (
         <ErrorNotice message={error} retry={() => void load()} />
       ) : loading ? (
@@ -63,60 +75,71 @@ export default function Board() {
           <div className="skeleton ranking-skeleton" />
         </div>
       ) : !rows.length ? (
-        <EmptyState
-          title="The starting grid is yours."
-          description="No ranked discoveries yet. Get out there, collect your first car, and set the pace."
-        />
+        <>
+          <EmptyState
+            title="Make a name for yourself."
+            description="Choose your Driver Tag on your profile to join your friends on the grid."
+            hunt={false}
+          />
+          <Link className="text-link mt-4" href="/profile">
+            Choose Driver Tag
+            <ArrowUpRight size={16} />
+          </Link>
+        </>
       ) : (
         <>
-          <div className="podium-grid">
-            {rows.slice(0, 3).map((r, i) => (
-              <article
-                className={`podium-card podium-${i + 1} ${data?.displayName === r.name ? "is-you" : ""}`}
-                key={r.name}
-              >
-                <span className="podium-place">
-                  {i === 0 ? <Crown size={22} /> : <Trophy size={19} />}
-                  <span>0{i + 1}</span>
-                </span>
-                <div className="avatar podium-avatar">{initials(r.name)}</div>
-                <h2>
-                  {r.name}
-                  {data?.displayName === r.name && <small>YOU</small>}
-                </h2>
-                <span className="podium-level">
-                  LEVEL {progression(r.points).level}
-                </span>
-                <strong className="podium-xp">
-                  {formatNumber(r.points)}
-                  <small>XP</small>
-                </strong>
-                <p>
-                  {formatNumber(r.spots)} unique{" "}
-                  {r.spots === 1 ? "ride" : "rides"}
-                </p>
-                <div className="podium-plinth">
-                  {i === 0
-                    ? "SETTING THE PACE"
-                    : i === 1
-                      ? "CHASING THE CROWN"
-                      : "ON THE PODIUM"}
-                </div>
-              </article>
-            ))}
-          </div>
+          {rows.length > 1 && (
+            <div
+              className={`podium-grid crew-podium crew-size-${Math.min(rows.length, 3)}`}
+            >
+              {rows.slice(0, 3).map((r, i) => (
+                <article
+                  className={`podium-card podium-${i + 1} ${r.isYou ? "is-you" : ""}`}
+                  key={r.id}
+                >
+                  <span className="podium-place">
+                    {i === 0 ? <Crown size={22} /> : <Trophy size={19} />}
+                    <span>0{i + 1}</span>
+                  </span>
+                  <div className="avatar podium-avatar">{initials(r.name)}</div>
+                  <h2>
+                    {r.name}
+                    {r.isYou && <small>YOU</small>}
+                  </h2>
+                  <span className="podium-level">
+                    LEVEL {progression(r.points).level}
+                  </span>
+                  <strong className="podium-xp">
+                    {formatNumber(r.points)}
+                    <small>XP</small>
+                  </strong>
+                  <p>
+                    {formatNumber(r.spots)} unique{" "}
+                    {r.spots === 1 ? "ride" : "rides"}
+                  </p>
+                  <div className="podium-plinth">
+                    {i === 0
+                      ? "SETTING THE PACE"
+                      : i === 1
+                        ? "CHASING THE CROWN"
+                        : "ON THE PODIUM"}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           {data?.displayName && (
             <div className="your-rank">
               <div>
                 <Trophy size={20} />
                 <span>
                   {index >= 0
-                    ? `You’re #${index + 1} on the grid.`
-                    : "Your next discovery could put you on the grid."}
+                    ? `You’re #${index + 1} among your friends.`
+                    : "Your driver will appear when your profile is ready."}
                   <small>
                     {index >= 0
                       ? `${formatNumber(rows[index].points)} XP · Keep the discoveries coming.`
-                      : "Rank appears when you enter the top 100."}
+                      : "Choose a Driver Tag to appear on your board."}
                   </small>
                 </span>
               </div>
@@ -135,8 +158,8 @@ export default function Board() {
             </div>
             {rows.map((r, i) => (
               <div
-                key={r.name}
-                className={`ranking-row ${r.name === data?.displayName ? "current-player" : ""}`}
+                key={r.id}
+                className={`ranking-row ${r.isYou ? "current-player" : ""}`}
               >
                 <span
                   className={`ranking-position ${i < 3 ? `podium-${i + 1}` : ""}`}
@@ -152,9 +175,7 @@ export default function Board() {
                     <strong>{r.name}</strong>
                     <small>LEVEL {progression(r.points).level}</small>
                   </span>
-                  {r.name === data?.displayName && (
-                    <span className="you-badge">YOU</span>
-                  )}
+                  {r.isYou && <span className="you-badge">YOU</span>}
                 </span>
                 <span className="rank-spots">{formatNumber(r.spots)}</span>
                 <span className="rank-xp">
@@ -165,7 +186,8 @@ export default function Board() {
           </div>
           <p className="ranking-note">
             <Zap size={14} />
-            All-time XP from unique discoveries. Every ride counts once.
+            Only you and your added friends. All-time XP. Every ride counts
+            once.
           </p>
         </>
       )}

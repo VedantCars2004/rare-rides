@@ -1,0 +1,8 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // This app uses server-only Admin SDK route handlers for reads/writes.
+    // No direct client Firestore access is required or permitted.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

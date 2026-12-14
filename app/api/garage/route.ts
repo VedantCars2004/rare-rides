@@ -1,14 +1,17 @@
 import { firestore } from '@/lib/firebase/admin';
 import { requireUser, errorJson } from '@/lib/api';
 export const runtime = 'nodejs';
+
 export async function GET() {
   const uid = await requireUser();
   if (!uid) return errorJson('Sign in first', 401);
   try {
     const db = firestore();
+    // A single equality filter does not require a compound Firestore index.
+    // Sort in the API to avoid a missing-index failure for newly created projects.
     const [profile, spots] = await Promise.all([
       db.collection('profiles').doc(uid).get(),
-      db.collection('spots').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(100).get()
+      db.collection('spots').where('userId', '==', uid).get()
     ]);
     const items = spots.docs.map(d => {
       const v = d.data();
@@ -17,10 +20,11 @@ export async function GET() {
         rarity: v.rarity, why: v.why, points: v.points,
         createdAt: v.createdAt?.toDate?.().toISOString() ?? null
       };
-    });
+    }).sort((a,b)=>(b.createdAt??'').localeCompare(a.createdAt??'')).slice(0,100);
     return Response.json({ displayName: profile.data()?.displayName || '', spots: items },
       { headers: { 'Cache-Control': 'private,no-store' } });
-  } catch {
+  } catch (e) {
+    console.error('Garage lookup failed', e);
     return errorJson('Unable to load garage', 503);
   }
 }

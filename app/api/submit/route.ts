@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { firestore } from "@/lib/firebase/admin";
 import { requireUser, errorJson } from "@/lib/api";
 import { identifyCar } from "@/lib/identifyCar";
+import { IdentificationError } from "@/lib/scanIdentification";
 import { pointsForRarity } from "@/lib/score";
 import { FieldValue } from "firebase-admin/firestore";
 export const runtime = "nodejs";
@@ -36,14 +37,17 @@ export async function POST(req: Request) {
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!correctMagic(bytes, mime)) return errorJson("Invalid image signature");
   let identified: Awaited<ReturnType<typeof identifyCar>> | null = null;
+  let stage: "profile" | "identify" | "save" = "profile";
+  const requestId = randomUUID();
   try {
     const db = firestore(),
       profile = db.collection("profiles").doc(uid);
     const p = await profile.get();
     if (!p.exists || !p.data()?.displayName)
       return errorJson(
-        "Choose your driver tag before collecting a car. Visit your profile to get started.",
+        "Choose your Driver Tag in Driver settings before collecting a car.",
       );
+    stage = "identify";
     const car = await identifyCar(name, {
       mime,
       data: bytes.toString("base64"),
@@ -54,6 +58,7 @@ export async function POST(req: Request) {
         422,
       );
     identified = car;
+    stage = "save";
     const points = pointsForRarity(car.rarity);
     const identity = [car.make, car.model, car.generation_or_years]
       .map((x) =>
@@ -108,9 +113,36 @@ export async function POST(req: Request) {
         },
         { status: 409 },
       );
-    return errorJson(
-      "The scan could not finish. Please try again. If the car was already saved, duplicate protection prevents a second XP award.",
-      502,
+    const provider = e instanceof IdentificationError ? e : null;
+    const errorCode =
+      e &&
+      typeof e === "object" &&
+      "code" in e &&
+      (typeof e.code === "number" ||
+        (typeof e.code === "string" && /^[a-zA-Z0-9_/-]{1,60}$/.test(e.code)))
+        ? e.code
+        : undefined;
+    console.error("scan_failed", {
+      requestId,
+      stage,
+      ...(provider
+        ? provider.diagnostics()
+        : { code: "SCAN_STORAGE", databaseCode: errorCode }),
+    });
+    return Response.json(
+      {
+        error:
+          provider?.message ||
+          (stage === "save"
+            ? "The car was identified, but saving couldn’t be confirmed. Try again; duplicate protection prevents a second XP award."
+            : "Your garage couldn’t be opened. Please try again in a moment."),
+        code: provider?.code || "SCAN_STORAGE",
+        requestId,
+      },
+      {
+        status: provider?.status || 503,
+        headers: { "Cache-Control": "private, no-store" },
+      },
     );
   }
 }

@@ -574,8 +574,13 @@ test("scan failures retain the capture and closing the popup stops the live came
   });
   await page.route("**/api/submit", (route) =>
     route.fulfill({
-      status: 502,
-      json: { error: "AI unavailable. Try again." },
+      status: 503,
+      json: {
+        error:
+          "The scan service has reached its usage limit. Please try again later.",
+        code: "AI_QUOTA",
+        requestId: "test-scan",
+      },
     }),
   );
   await home(page);
@@ -598,8 +603,11 @@ test("scan failures retain the capture and closing the popup stops the live came
   await page.getByRole("button", { name: "Capture car photo" }).click();
   await page.getByRole("button", { name: "Identify car", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
-    "AI unavailable",
+    "The scan service has reached its usage limit",
   );
+  await expect(
+    page.getByRole("img", { name: "Your captured car", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Identify car", exact: true }),
   ).toBeEnabled();

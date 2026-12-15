@@ -53,6 +53,10 @@ if (!key || provider !== "gemini") {
       const result = await response.json().catch(() => ({}));
       const error = result.error || {};
       const message = typeof error.message === "string" ? error.message : "";
+      const hasAnswer = !!result.candidates?.[0]?.content?.parts?.some(
+        (part) => typeof part.text === "string" && !part.thought,
+      );
+      if (!legacy && (!response.ok || !hasAnswer)) process.exitCode = 1;
       console.log(
         "scan-diagnostic",
         JSON.stringify({
@@ -74,9 +78,7 @@ if (!key || provider !== "gemini") {
               model: item.quotaDimensions?.model,
             })),
           ),
-          hasAnswer: !!result.candidates?.[0]?.content?.parts?.some(
-            (part) => typeof part.text === "string" && !part.thought,
-          ),
+          hasAnswer,
         }),
       );
     } catch (error) {

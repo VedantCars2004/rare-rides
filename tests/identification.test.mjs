@@ -57,9 +57,10 @@ test("scan sends the photo with current Gemini parameters and validates its stru
   assert.deepEqual(await identifyCar("untrusted hint", photo), car);
   assert.equal(fetch.mock.callCount(), 1);
 });
-test("retired Flash alias cannot reintroduce the rejected zero thinking budget", async () => {
+test("retired Flash configuration migrates to the working model instead of requesting the missing endpoint", async () => {
   process.env.AI_MODEL = "gemini-2.5-flash";
-  mock.method(globalThis, "fetch", async (_url, init) => {
+  mock.method(globalThis, "fetch", async (url, init) => {
+    assert.match(url, /gemini-3\.5-flash-lite:generateContent$/);
     assert.deepEqual(JSON.parse(init.body).generationConfig.thinkingConfig, {
       thinkingLevel: "MINIMAL",
     });

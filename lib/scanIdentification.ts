@@ -133,13 +133,19 @@ export async function identifyCar(
   photo: { mime: string; data: string },
 ) {
   const provider = process.env.AI_PROVIDER?.trim() || "gemini";
-  const model =
+  const configuredModel =
     process.env.AI_MODEL?.trim() ||
     (provider === "gemini"
       ? "gemini-3.5-flash-lite"
       : provider === "anthropic"
         ? "claude-sonnet-4-6"
         : "gpt-4o");
+  // The retired Flash endpoint returns 404 for some production projects.
+  // Migrate existing configuration as well as the application's default.
+  const model =
+    provider === "gemini" && configuredModel === "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
+      : configuredModel;
   const key = process.env.AI_API_KEY?.trim();
   const failure = (code: ScanFailureCode, status?: number, upstream?: string) =>
     new IdentificationError(code, provider, model, status, upstream);
@@ -149,14 +155,12 @@ export async function identifyCar(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const anthropic = provider === "anthropic";
-    // Gemini 2.5 Flash now redirects to a newer model that cannot disable
-    // thinking. Only the still-available 2.5 Flash-Lite uses a zero budget.
+    // Current Flash models cannot disable thinking. Only the still-available
+    // 2.5 Flash-Lite uses a zero budget.
     const thinkingConfig = /^gemini-2\.5-flash-lite(?:-|$)/.test(model)
       ? { thinkingBudget: 0 }
       : {
-          thinkingLevel: /flash-lite|^gemini-2\.5-flash$/.test(model)
-            ? "MINIMAL"
-            : "LOW",
+          thinkingLevel: /flash-lite/.test(model) ? "MINIMAL" : "LOW",
         };
     const content = anthropic
       ? [

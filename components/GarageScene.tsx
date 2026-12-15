@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { useGame } from "./GameExperience";
 type SceneControls = {
   rotate: (delta: number) => void;
@@ -611,42 +610,13 @@ export default function GarageScene({ active }: { active: boolean }) {
         </div>
       )}
       {active && (
-        <div className="scene-controls">
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Rotate showroom left"
-            disabled={status !== "webgl"}
-            onClick={() => api.current?.rotate(-0.3)}
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <span>
-            {status === "fallback"
-              ? "ILLUSTRATED SHOWROOM"
-              : status === "loading"
-                ? "OPENING SHOWROOM"
-                : "DRAG TO LOOK AROUND"}
-          </span>
-          <button
-            className="icon-button"
-            type="button"
-            aria-label="Rotate showroom right"
-            disabled={status !== "webgl"}
-            onClick={() => api.current?.rotate(0.3)}
-          >
-            <ChevronRight size={18} />
-          </button>
-          <button
-            className="icon-button scene-reset"
-            type="button"
-            aria-label="Reset showroom view"
-            disabled={status !== "webgl"}
-            onClick={() => api.current?.reset()}
-          >
-            <RotateCcw size={14} />
-          </button>
-        </div>
+        <span className="simple-scene-hint">
+          {status === "webgl"
+            ? "Drag to look around"
+            : status === "loading"
+              ? "Opening showroom…"
+              : "Illustrated showroom"}
+        </span>
       )}
     </div>
   );

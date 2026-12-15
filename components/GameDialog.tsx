@@ -5,7 +5,7 @@ export default function GameDialog({
   open,
   onClose,
   title,
-  eyebrow = "RARE RIDES / FIELD TERMINAL",
+  eyebrow = "",
   children,
   className = "",
 }: {
@@ -18,12 +18,15 @@ export default function GameDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null),
     id = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const node = dialog.current;
     if (!node) return;
-    if (open && !node.open) node.showModal();
-    else if (!open && node.open) node.close();
-  }, [open]);
+    if (open) {
+      if (!node.open) node.showModal();
+      heading.current?.focus({ preventScroll: true });
+    } else if (node.open) node.close();
+  }, [open, title]);
   return (
     <dialog
       ref={dialog}
@@ -48,8 +51,10 @@ export default function GameDialog({
     >
       <div className="game-dialog-head">
         <div>
-          <p className="eyebrow text-lime">{eyebrow}</p>
-          <h2 id={id}>{title}</h2>
+          {eyebrow && <p className="eyebrow text-lime">{eyebrow}</p>}
+          <h2 id={id} ref={heading} tabIndex={-1}>
+            {title}
+          </h2>
         </div>
         <button
           type="button"

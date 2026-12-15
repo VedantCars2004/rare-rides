@@ -36,36 +36,36 @@ The app uses HttpOnly `Secure` `SameSite=Lax` Firebase session cookies. Auth end
 
 Test Google OAuth and email links; session cookie/logout; driver tag collisions and profanity; photo submissions and rejection of text-only submissions and forged MIME; 1/5/10 scoring; invalid car no XP; repeat vehicle with a different photo and concurrent duplicate attempts; friends leaderboard; another user's garage; AI failures; provider quota errors; Vercel deployment.
 
-## UI and progression
+## One-page game
 
-Screens: full-viewport title screen and player garage lobby, `/hunt` live camera scanner, `/garage` collection, `/leaderboard` personal all-time friends rankings, `/profile` driver identity, and `/login` Google/email sign-in. A persistent game HUD and dock wrap every screen, with safe-area spacing and a central hunt action. Images and the display font are hosted locally; image source records are in `public/images/CREDITS.md`.
+The product lives at `/`. **Hunt** opens the live camera. Three small controls open **My garage**, **Friends leaderboard**, and **Driver settings** as popups over the same showroom. Closing a popup returns to the game without navigation. Friends management and rankings share one list. Collection milestones, achievements, challenge previews, the separate rarity guide, and the multi-page navigation have been removed.
 
-`lib/game.ts` contains the shared deterministic progression, rarity tiers, collection filters, and achievements. Level thresholds are 0, 100, 250, 450, 700, 1000… XP; every next level requires 50 more XP. Levels use the existing profile points total. Rarity tiers are Common 1–2, Uncommon 3–5, Rare 6–7, Exotic 8–9, and Legendary 10. Car scoring remains rarity². Achievements derive from saved sightings, without extra XP. Daily Challenges is a clearly labeled, non-rewarding preview.
+Google and email-link sign-in happen inside the popup. New players choose a unique Driver Tag there, then continue into the action they selected. New email links return to `/?open=hunt`; old `/login` links preserve their Firebase verification parameters when redirected. Legacy `/garage`, `/hunt`, `/leaderboard`, and `/profile` URLs redirect into the appropriate popup and the URL is cleaned back to `/`.
 
-The garage reads the full saved collection so achievements, manufacturer totals, and filters are not truncated at 100 sightings. For very large collections, add cursor pagination plus server-side aggregate stats before scaling. No database schema migration or environment-variable changes are needed.
+Garage cards show actual saved discoveries. Search and a rarity dropdown filter the collection. Inspecting a car happens inside that same popup; **Display in showroom** features its identity and closes the popup. The generic 3D vehicle is an original stylized illustration, not a reconstruction of the photographed car.
 
-## Browser verification
+Hunt requests the camera when its popup opens. Capture, retake, identify, and the result all stay there. Successful identification reveals the collectible automatically after the existing server transaction saves it. The server’s committed XP totals determine level-up feedback. Duplicate cars receive zero additional XP. Closing the popup stops the camera and releases the temporary photo preview.
 
-Run `npm run test:browser` (first install Chromium with `npx playwright install chromium` if needed). Playwright starts a local development server with synthetic Firebase client configuration and tests desktop and mobile Chromium. Stop any existing local server first, or run it with the same `rare-rides-ui-test` configuration from `playwright.config.ts`.
+`lib/game.ts` contains shared progression, rarity tiers, and collection filters. Level thresholds are 0, 100, 250, 450, 700, 1000… XP. Car scoring remains rarity². Rarity tiers are Common 1–2, Uncommon 3–5, Rare 6–7, Exotic 8–9, and Legendary 10.
 
-Browser tests mock Firebase identity, session, garage, leaderboard, profile, and Gemini submission responses. Camera tests use Chromium’s synthetic live camera. They cover navigation, email link feedback, driver tag onboarding/conflicts, stats failure, empty states, achievements, filters/sorting, podium and current rank, camera denial/cancel/capture/retake, scan failure/retry, success/duplicate reveals, narrow layouts, reduced motion, and axe accessibility checks. These are isolated UI tests, not proof of live Google OAuth, email delivery, Firestore transactions, or Gemini recognition. Complete those checks on production using a real account and physical camera.
-
-## Delivery
-
-The existing GitHub repository is connected to Vercel. Pushing `main` triggers the production deployment at https://rare-rides.vercel.app. Keep service account JSON files and local environment files out of Git; `.gitignore` explicitly excludes Firebase Admin credential downloads.
+The full saved collection is available to search. For very large garages, add cursor pagination before scaling. No database migration or environment-variable change is required.
 
 ## Friends leaderboard
 
-On **Leaderboard**, enter a friend’s exact **Driver Tag** and select **Add friend**. Remove a driver from the same panel. The player always remains on their own board. Friendships use stable account IDs, so changing a Driver Tag preserves the connection. No notifications, requests, or reciprocal changes are sent.
+Open the trophy bubble, enter a friend’s exact Driver Tag, and select **Add**. Remove a driver with the cross beside their row. The player always remains on their own board, including with zero XP. Lists are directional and use stable account IDs, so Driver Tag changes preserve the connection. No requests, notifications, or reciprocal changes are sent.
 
-Memberships are stored additively at `profiles/{ownerUid}/friends/{friendUid}` with a creation timestamp. Existing profiles, scores, and sightings need no migration. All membership operations use the server-authenticated owner. The rankings API reads only that owner’s memberships and the corresponding profiles; it no longer queries the platform’s global player list. Both `/api/leaderboard` and `/api/friends` require authentication and return private, non-cacheable responses. Existing Firestore rules continue to deny direct client access, including to the new subcollection.
+Memberships live at `profiles/{ownerUid}/friends/{friendUid}`. Every membership operation uses the authenticated owner. The rankings API reads only that owner’s memberships and the corresponding profiles. Both `/api/leaderboard` and `/api/friends` require authentication and return private, non-cacheable responses. Existing Firestore rules deny direct client access to all collections.
 
-## Game presentation
+## Graphics and device preferences
 
-The app opens directly into a garage lobby. There is no scrolling marketing home or website footer. Three.js loads on the first home-base visit and renders an original interactive showroom, with drag/arrow-key rotation, reset controls, and cosmetic paint changes. The same generic stylized model illustrates every selected collectible; it does not recreate the real photographed car. Devices without WebGL get an original SVG showroom and retain access to all collection and hunt functions.
+Three.js loads after authentication and collection readiness. The showroom can be rotated by dragging or using arrow keys while focused; devices without WebGL get an original SVG illustration. Rendering pauses while a popup is open or the tab is hidden. Sound is off by default. Motion respects the device’s reduced-motion setting. Device preferences persist locally, and **More options** in Driver settings contains the lower-resolution graphics switch and fullscreen control.
 
-Collection cards open vehicle dossiers. **Display in showroom** features that saved car’s identity in the lobby; the carousel cycles only through the player’s actual saved cars. Milestones and the rarity guide open as keyboard-accessible dialogs. Interface sounds are off by default. Optional motion respects the operating system’s reduced-motion preference, graphics can use a lower pixel ratio, and the renderer pauses when a menu is open or the tab is hidden. Preferences are stored on the device; featuring a car is temporary display state.
+The manifest supports standalone presentation when added to a supported phone’s home screen. Fullscreen gives guidance when unavailable. Authentication, identification, and saving need a connection. Font and image source records are in `public/fonts/OFL.txt` and `public/images/CREDITS.md`.
 
-Successful scans are saved by the existing authenticated transaction before showing a sealed collectible. **Reveal discovery** unveils the real identification and awarded XP, and can play an optional short sound. The server returns the committed before/after XP totals so the level-up message uses the actual transaction. Duplicate scans keep their zero-XP response and skip the celebration. There is no additional claim request or second award.
+## Verification and delivery
 
-The app manifest enables a standalone presentation when added to a supported phone’s home screen. The fullscreen control uses the browser API when supported, with guidance when unavailable. Sign-in, identification, and saving still require a connection; the app does not claim offline play.
+Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:browser`. Install Chromium with `npx playwright install chromium` if needed. The browser suite starts a local server using synthetic Firebase configuration. Stop an existing local server first, or start it with the configuration in `playwright.config.ts`.
+
+Browser tests mock Firebase identity, sessions, data, and Gemini responses. Camera tests use Chromium’s synthetic live camera. Coverage includes one-page popup interactions, legacy links, email-link completion, Driver Tag conflicts, collection filtering, adding/removing friends, zero/empty/error states, camera permission/capture/cleanup, automatic success and duplicate results, responsive layouts, reduced motion, fallback graphics, and axe accessibility checks. These do not replace live Google OAuth, email delivery, Firestore transaction, and physical-camera Gemini checks.
+
+Pushing `main` in the existing GitHub repository triggers the production Vercel deployment at https://rare-rides.vercel.app. Keep environment files and service account credentials out of Git; `.gitignore` explicitly excludes downloaded Firebase Admin credentials.

@@ -1,22 +1,16 @@
 "use client";
 import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowRight,
-  ArrowUpRight,
   Camera,
   CameraOff,
   Check,
-  CheckCheck,
   Focus,
   LoaderCircle,
   RotateCcw,
   ScanLine,
-  ShieldCheck,
   Sparkles,
   X,
-  Zap,
 } from "lucide-react";
 import { useGarage } from "./GameProvider";
 import { RarityBadge } from "./GameUI";
@@ -40,8 +34,9 @@ export default function Spot() {
     request = useRef(0),
     starting = useRef(false);
   const { refresh } = useGarage();
-  const { play } = useGame();
-  const [revealed, setRevealed] = useState(false);
+  const { play, openPanel } = useGame();
+  const heading = useRef<HTMLHeadingElement>(null),
+    sounded = useRef<Result | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null),
     [preview, setPreview] = useState(""),
     [camera, setCamera] = useState(false),
@@ -62,8 +57,11 @@ export default function Spot() {
   }, []);
   useEffect(() => {
     active.current = true;
+    starting.current = false;
+    void start();
     return () => {
       active.current = false;
+      starting.current = false;
       request.current++;
       stream.current?.getTracks().forEach((t) => t.stop());
     };
@@ -86,6 +84,15 @@ export default function Spot() {
     );
     return () => clearInterval(timer);
   }, [busy]);
+  useEffect(() => {
+    if (result) {
+      heading.current?.focus({ preventScroll: true });
+      if (!result.duplicate && sounded.current !== result) {
+        sounded.current = result;
+        play("reveal");
+      }
+    }
+  }, [result, play]);
   async function start() {
     if (starting.current) return;
     stop();
@@ -95,7 +102,6 @@ export default function Spot() {
     setError("");
     setPhoto(null);
     setResult(null);
-    setRevealed(false);
     try {
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error(
@@ -211,357 +217,205 @@ export default function Spot() {
       if (active.current) setBusy(false);
     }
   }
-  function reset() {
-    stop();
-    setPhoto(null);
-    setResult(null);
-    setRevealed(false);
-    setError("");
-  }
-  if (result && !result.duplicate && !revealed)
-    return (
-      <section className="discovery-lock" aria-live="polite">
-        <p className="eyebrow">DISCOVERY SECURED</p>
-        <h2>One for the collection.</h2>
-        <p>Your sighting is saved. Open the card to meet your newest ride.</p>
-        <div className="sealed-collectible" aria-hidden="true">
-          <Sparkles />
-          <span>RARE / RIDES</span>
-        </div>
-        <button
-          type="button"
-          className="btn"
-          data-silent
-          onClick={() => {
-            setRevealed(true);
-            play("reveal");
-          }}
-        >
-          <Sparkles size={19} />
-          Reveal discovery
-          <ArrowRight size={18} />
-        </button>
-        <small>
-          Already saved to your garage. No additional action is needed to keep
-          it.
-        </small>
-      </section>
-    );
+
   if (result)
     return (
       <section
-        className={`reveal tier-${tierFor(result.rarity || 1).toLowerCase()} ${result.rarity === 10 && !result.duplicate ? "legendary-reveal" : ""}`}
+        className={`simple-reveal tier-${tierFor(result.rarity || 1).toLowerCase()} ${result.rarity === 10 && !result.duplicate ? "legendary-reveal" : ""}`}
         aria-live="polite"
       >
-        <div className="reveal-heading">
-          <span className="reveal-symbol">
-            {result.duplicate ? (
-              <CheckCheck size={29} />
-            ) : (
-              <Sparkles size={29} />
-            )}
-          </span>
-          <p className="eyebrow">
-            {result.duplicate
-              ? "ALREADY IN YOUR GARAGE"
-              : "NEW DISCOVERY UNLOCKED"}
+        <p className="result-status">
+          {result.duplicate ? (
+            "ALREADY IN YOUR GARAGE"
+          ) : (
+            <>
+              <Check size={15} />
+              Added to Garage
+            </>
+          )}
+        </p>
+        <h3 ref={heading} tabIndex={-1}>
+          {result.make} {result.model}
+        </h3>
+        <p className="result-generation">{result.generation_or_years}</p>
+        <RarityBadge rarity={result.rarity || 1} />
+        {preview && (
+          <div className="simple-result-photo">
+            <Image
+              src={preview}
+              alt={`Your capture of ${result.make} ${result.model}`}
+              fill
+              unoptimized
+              sizes="(max-width: 640px) 90vw, 500px"
+            />
+          </div>
+        )}
+        <p className="simple-earned">
+          +{result.points} <small>XP</small>
+        </p>
+        {result.duplicate ? (
+          <p className="popup-intro">
+            You’ve already collected this car. No extra XP this time.
           </p>
-          <h2>
-            {result.duplicate ? "A familiar face." : "Now that’s a find."}
-          </h2>
-          <p className="muted">
-            {result.duplicate
-              ? "You’ve collected this car before. No additional XP is awarded."
-              : "One more story for your collection."}
-          </p>
-        </div>
+        ) : (
+          <p className="popup-intro">{result.why}</p>
+        )}
         {!result.duplicate &&
           typeof result.previousPoints === "number" &&
           typeof result.totalPoints === "number" &&
           progression(result.totalPoints).level >
             progression(result.previousPoints).level && (
-            <div className="reward-level-up">
-              <Sparkles size={20} />
-              <span>LEVEL UP</span>
-              <strong>Level {progression(result.totalPoints).level}</strong>
-            </div>
-          )}
-        <article className="reveal-card">
-          <div className="reveal-card-top">
-            <RarityBadge rarity={result.rarity || 1} />
-            {result.rarity && (
-              <span>
-                {result.rarity}
-                <small> / 10</small>
-              </span>
-            )}
-          </div>
-          {preview && (
-            <div className="reveal-photo">
-              <Image
-                src={preview}
-                alt={`Your capture of ${result.make || "the car"} ${result.model || ""}`}
-                fill
-                unoptimized
-                sizes="(max-width: 640px) 100vw, 480px"
-              />
-            </div>
-          )}
-          <div className="reveal-details">
-            <p className="eyebrow muted">
-              {result.make || "PREVIOUS DISCOVERY"}
+            <p className="simple-level-up">
+              <Sparkles size={17} />
+              Level {progression(result.totalPoints).level}!
             </p>
-            <h3>{result.model || "Already collected"}</h3>
-            <p className="muted">{result.generation_or_years}</p>
-            <div className="reveal-xp">
-              <Zap size={23} fill="currentColor" />+{result.points}{" "}
-              <small>XP</small>
-            </div>
-            <p className="reveal-description">{result.why}</p>
-            <div className="added-confirmation">
-              <Check size={16} />
-              {result.duplicate ? "Already in your garage" : "Added to Garage"}
-            </div>
-          </div>
-        </article>
-        <div className="reveal-actions">
-          <button
-            className="btn"
-            onClick={() => {
-              reset();
-              void start();
-            }}
-          >
-            <ScanLine size={18} />
-            Continue hunting
-            <ArrowRight size={17} />
+          )}
+        <div className="simple-result-actions">
+          <button className="btn" onClick={() => void start()}>
+            <Camera size={17} />
+            Hunt again
           </button>
-          <Link href="/garage" className="btn btn-ghost">
-            View garage
-            <ArrowUpRight size={17} />
-          </Link>
+          <button className="btn btn-ghost" onClick={() => openPanel("garage")}>
+            My garage
+          </button>
         </div>
       </section>
     );
   return (
-    <div className="scanner-layout">
-      <section className="scanner-panel">
-        <div className="scanner-toolbar">
-          <span>
-            <span className={`live-dot ${camera ? "" : "inactive"}`} />
-            {busy
-              ? "ANALYZING CAPTURE"
-              : camera
-                ? "SCANNER READY"
-                : photo
-                  ? "CAPTURE READY"
-                  : opening
-                    ? "CONNECTING CAMERA"
-                    : "SCANNER STANDBY"}
-          </span>
-          <span>RR / V.01</span>
-        </div>
-        <div
-          className={`scanner-viewport ${camera ? "is-live" : ""} ${busy ? "is-scanning" : ""}`}
-        >
-          <video
-            ref={video}
-            muted
-            playsInline
-            className={camera ? "scanner-video" : "scanner-video invisible"}
-            aria-label="Live camera preview"
+    <div className="simple-scanner">
+      <div className="simple-scanner-status">
+        <span className={`live-dot ${camera ? "" : "inactive"}`} />
+        {busy
+          ? "IDENTIFYING"
+          : camera
+            ? "SCANNER READY"
+            : photo
+              ? "CAPTURE READY"
+              : opening
+                ? "OPENING CAMERA"
+                : "CAMERA OFF"}
+      </div>
+      <div className={`simple-camera-view ${busy ? "is-scanning" : ""}`}>
+        <video
+          ref={video}
+          muted
+          playsInline
+          className={camera ? "scanner-video" : "scanner-video invisible"}
+          aria-label="Live camera preview"
+        />
+        {preview && (
+          <Image
+            src={preview}
+            alt="Your captured car"
+            fill
+            unoptimized
+            sizes="(max-width: 640px) 90vw, 650px"
+            className="scanner-preview"
           />
-          {preview && (
-            <Image
-              src={preview}
-              alt="Your captured vehicle, ready for identification"
-              fill
-              unoptimized
-              sizes="(max-width: 768px) 100vw, 800px"
-              className="scanner-preview"
-            />
-          )}
-          {!camera && !preview && (
-            <div className="scanner-idle">
-              <div className="scanner-idle-icon">
-                {error ? <CameraOff size={41} /> : <ScanLine size={43} />}
-              </div>
-              <h2>
-                {opening
-                  ? "Opening your camera…"
-                  : error
-                    ? "Let’s get you back on the hunt."
-                    : "Something extraordinary is out there."}
-              </h2>
-              <p>
-                {opening
-                  ? "Allow camera access when your browser asks."
-                  : "Get the whole car in frame. We’ll take it from there."}
-              </p>
-              {!opening && (
-                <button className="btn" onClick={() => void start()}>
-                  <Camera size={18} />
-                  {error ? "Try camera again" : "Enable camera"}
-                  <ArrowUpRight size={17} />
-                </button>
-              )}
-            </div>
-          )}
-          <div className="scanner-frame" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-            {(camera || busy) && <span className="scan-beam" />}
-          </div>
-          {camera && (
-            <div className="viewport-guidance">
-              <Focus size={16} />
-              Frame the full vehicle
-            </div>
-          )}
-          {busy && (
-            <div className="scan-loading" role="status">
-              <span className="scanning-orbit">
-                <ScanLine size={32} />
-              </span>
-              <h3>Finding your next collectible.</h3>
-              <p aria-live="polite">{messages[step]}</p>
-              <span className="scan-dots">
-                <i />
-                <i />
-                <i />
-              </span>
-            </div>
-          )}
-        </div>
-        <div className="scanner-controls">
-          {camera ? (
-            <>
-              <button
-                onClick={() => {
-                  stop();
-                  setPhoto(null);
-                }}
-                className="icon-button"
-                aria-label="Cancel camera"
-              >
-                <X size={22} />
+        )}
+        {!camera && !preview && (
+          <div className="simple-camera-idle">
+            {error ? <CameraOff size={35} /> : <Camera size={35} />}
+            <p>
+              {opening
+                ? "Allow camera access to hunt."
+                : "Point your camera at a car."}
+            </p>
+            {!opening && (
+              <button className="btn" onClick={() => void start()}>
+                {error ? "Try camera again" : "Open camera"}
               </button>
-              <button
-                className="shutter"
-                aria-label="Capture car photo"
-                disabled={capturing}
-                onClick={() => void capture()}
-              >
-                <span>
-                  {capturing && <LoaderCircle size={23} className="spin" />}
-                </span>
-              </button>
-              <span className="control-spacer" />
-            </>
-          ) : photo ? (
-            <>
-              <button
-                className="btn btn-ghost"
-                disabled={busy}
-                onClick={() => void start()}
-              >
-                <RotateCcw size={16} />
-                Retake
-              </button>
-              <span className="muted text-xs">
-                {busy
-                  ? "Keep this page open while your discovery is saved."
-                  : "Looking good? Identify your ride below."}
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="muted text-xs">
-                A real photo. A real discovery.
-              </span>
-              {opening && (
-                <button className="text-link" onClick={stop}>
-                  Cancel
-                  <X size={15} />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-      <aside className="scanner-sidebar">
-        <form className="panel scan-form" onSubmit={submit}>
-          <span className="eyebrow text-lime">THE DISCOVERY LAB</span>
-          <h2>
-            See it. Scan it.
-            <br />
-            Collect it.
-          </h2>
-          <p className="muted text-sm">
-            Gemini identifies your car from your photo and estimates its rarity.
-          </p>
-          <label htmlFor="car-hint">
-            Know the car? <span className="muted font-normal">Optional</span>
-          </label>
-          <input
-            id="car-hint"
-            name="name"
-            maxLength={80}
-            placeholder="e.g. Porsche 911"
-            disabled={busy}
-          />
-          <button className="btn w-full" disabled={!photo || busy}>
-            {busy ? (
-              <LoaderCircle size={18} className="spin" />
-            ) : (
-              <ScanLine size={18} />
             )}
-            {busy ? "Scanning your discovery…" : "Identify & collect"}
-            {!busy && <ArrowRight size={17} />}
+          </div>
+        )}
+        <div className="scanner-frame" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        {camera && (
+          <div className="viewport-guidance">
+            <Focus size={15} />
+            Get the whole car in frame
+          </div>
+        )}
+        {busy && (
+          <div className="scan-loading" role="status">
+            <LoaderCircle size={32} className="spin" />
+            <p aria-live="polite">{messages[step]}</p>
+          </div>
+        )}
+      </div>
+      {camera ? (
+        <div className="simple-capture-controls">
+          <button
+            className="icon-button"
+            aria-label="Cancel camera"
+            onClick={stop}
+          >
+            <X size={20} />
           </button>
-          {photo && !busy && (
+          <button
+            className="shutter"
+            aria-label="Capture car photo"
+            disabled={capturing}
+            onClick={() => void capture()}
+          >
+            <span>
+              {capturing && <LoaderCircle size={22} className="spin" />}
+            </span>
+          </button>
+          <span className="control-spacer" />
+        </div>
+      ) : photo ? (
+        <form onSubmit={submit} className="simple-scan-form">
+          <details>
+            <summary>Add a car-name hint (optional)</summary>
+            <label className="sr-only" htmlFor="car-hint">
+              Car-name hint
+            </label>
+            <input
+              id="car-hint"
+              name="name"
+              maxLength={80}
+              placeholder="e.g. Porsche 911"
+              disabled={busy}
+            />
+          </details>
+          <div className="simple-review-actions">
             <button
               type="button"
-              className="text-link cancel-capture"
-              onClick={reset}
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => void start()}
             >
-              Discard capture
-              <X size={14} />
+              <RotateCcw size={16} />
+              Retake
             </button>
-          )}
-          <p className="scan-privacy">
-            <ShieldCheck size={15} />
-            Photos are sent for AI identification, then discarded by Rare Rides.
-            Your collectible stays.
-          </p>
-        </form>
-        <div className="scanner-tips">
-          <h3>A better shot. A better spot.</h3>
-          <p>
-            <span>01</span>Capture the full car in good light.
-          </p>
-          <p>
-            <span>02</span>Real cars only. No screenshots or toys.
-          </p>
-          <p>
-            <span>03</span>Unique cars earn XP once. Keep exploring.
-          </p>
-          <p>
-            <span>04</span>Stay safe and respect private property.
-          </p>
-        </div>
-      </aside>
-      {error && (
-        <div role="alert" className="error-notice scanner-error">
-          <CameraOff size={20} />
-          <div>
-            <strong>Scanner needs a moment.</strong>
-            <p>{error}</p>
+            <button className="btn" disabled={busy}>
+              {busy ? (
+                <LoaderCircle size={17} className="spin" />
+              ) : (
+                <ScanLine size={17} />
+              )}
+              {busy ? "Identifying…" : "Identify car"}
+            </button>
           </div>
-        </div>
+        </form>
+      ) : opening ? (
+        <button className="text-link simple-camera-cancel" onClick={stop}>
+          Cancel
+        </button>
+      ) : null}
+      {error && (
+        <p className="simple-error" role="alert">
+          {error}
+        </p>
       )}
+      <p className="simple-hint camera-privacy">
+        Photos are used for identification, then discarded.
+      </p>
     </div>
   );
 }

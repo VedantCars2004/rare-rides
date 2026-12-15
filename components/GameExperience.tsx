@@ -22,6 +22,7 @@ type Preferences = {
   lowGraphics: boolean;
   paint: string;
 };
+export type GamePanel = "hunt" | "garage" | "friends" | "driver" | "help";
 type Sound = "select" | "reveal";
 const defaults: Preferences = {
   sound: false,
@@ -36,6 +37,9 @@ const Context = createContext<{
   play: (sound: Sound) => void;
   featured: Car | null;
   feature: (id: string) => void;
+  panel: GamePanel | null;
+  openPanel: (panel: GamePanel) => void;
+  closePanel: () => void;
 }>({
   preferences: defaults,
   motion: false,
@@ -43,6 +47,9 @@ const Context = createContext<{
   play: () => {},
   featured: null,
   feature: () => {},
+  panel: null,
+  openPanel: () => {},
+  closePanel: () => {},
 });
 export function GameExperience({ children }: { children: React.ReactNode }) {
   const { data } = useGarage();
@@ -50,6 +57,9 @@ export function GameExperience({ children }: { children: React.ReactNode }) {
     [loaded, setLoaded] = useState(false),
     [reduced, setReduced] = useState(true),
     [featuredId, setFeaturedId] = useState("");
+  const [panel, setPanel] = useState<GamePanel | null>(null);
+  const openPanel = useCallback((next: GamePanel) => setPanel(next), []);
+  const closePanel = useCallback(() => setPanel(null), []);
   const audio = useRef<AudioContext | null>(null);
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -130,6 +140,9 @@ export function GameExperience({ children }: { children: React.ReactNode }) {
         play,
         featured,
         feature: setFeaturedId,
+        panel,
+        openPanel,
+        closePanel,
       }}
     >
       {children}

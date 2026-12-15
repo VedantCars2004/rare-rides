@@ -51,60 +51,6 @@ export function progression(total: number) {
     percent: Math.min(100, ((xp - start) / (next - start)) * 100),
   };
 }
-export function collectionStats(cars: Car[]) {
-  return {
-    count: cars.length,
-    legendary: cars.filter((c) => c.rarity === 10).length,
-    manufacturers: new Set(cars.map((c) => c.make.trim().toLowerCase())).size,
-  };
-}
-export function achievements(cars: Car[]) {
-  const stats = collectionStats(cars);
-  return [
-    {
-      id: "first",
-      name: "First Spot",
-      description: "Collect your first car.",
-      current: stats.count,
-      target: 1,
-    },
-    {
-      id: "scout",
-      name: "Street Scout",
-      description: "Collect 5 unique cars.",
-      current: stats.count,
-      target: 5,
-    },
-    {
-      id: "builder",
-      name: "Garage Builder",
-      description: "Collect 10 unique cars.",
-      current: stats.count,
-      target: 10,
-    },
-    {
-      id: "rare",
-      name: "Rare Hunter",
-      description: "Discover a rarity 7+ car.",
-      current: cars.some((c) => c.rarity >= 7) ? 1 : 0,
-      target: 1,
-    },
-    {
-      id: "legend",
-      name: "Legendary Hunter",
-      description: "Discover a rarity 10 car.",
-      current: stats.legendary,
-      target: 1,
-    },
-    {
-      id: "brands",
-      name: "Brand Explorer",
-      description: "Collect 5 manufacturers.",
-      current: stats.manufacturers,
-      target: 5,
-    },
-  ].map((a) => ({ ...a, unlocked: a.current >= a.target }));
-}
 export type SortOrder = "recent" | "rarity" | "xp" | "make";
 export function filterCars(
   cars: Car[],

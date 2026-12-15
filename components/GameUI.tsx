@@ -1,25 +1,5 @@
-import Link from "next/link";
-import {
-  ArrowUpRight,
-  CarFront,
-  Check,
-  Flag,
-  LockKeyhole,
-  Medal,
-  ScanLine,
-  Sparkles,
-  Trophy,
-  Zap,
-} from "lucide-react";
-import {
-  achievements,
-  formatNumber,
-  progression,
-  spottedDate,
-  tierFor,
-  TIERS,
-  type Car,
-} from "@/lib/game";
+import { ArrowUpRight, Zap } from "lucide-react";
+import { formatNumber, spottedDate, tierFor, type Car } from "@/lib/game";
 export function RarityBadge({ rarity }: { rarity: number }) {
   const tier = tierFor(rarity);
   return (
@@ -27,45 +7,6 @@ export function RarityBadge({ rarity }: { rarity: number }) {
       <span />
       {tier}
     </span>
-  );
-}
-export function LevelProgress({ xp = 0 }: { xp?: number }) {
-  const p = progression(xp);
-  return (
-    <div className="level-progress">
-      <div className="flex items-center gap-3">
-        <span className="level-emblem">{p.level}</span>
-        <div className="flex-1">
-          <div className="flex justify-between gap-3 text-sm">
-            <strong>
-              Level {p.level}{" "}
-              <span className="muted font-normal">
-                ·{" "}
-                {p.level < 5
-                  ? "Street Scout"
-                  : p.level < 10
-                    ? "Road Hunter"
-                    : "Garage Legend"}
-              </span>
-            </strong>
-            <span className="text-lime">{formatNumber(p.xp)} XP</span>
-          </div>
-          <div
-            className="progress-track"
-            role="progressbar"
-            aria-label={`Level ${p.level} progress`}
-            aria-valuenow={Math.round(p.percent)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <span style={{ width: `${p.percent}%` }} />
-          </div>
-          <p className="text-xs muted mt-2">
-            {formatNumber(p.remaining)} XP to Level {p.level + 1}
-          </p>
-        </div>
-      </div>
-    </div>
   );
 }
 export function CarSilhouette({ make }: { make: string }) {
@@ -161,7 +102,6 @@ export function CarCard({
           </span>
           <span>{spottedDate(car.createdAt) || "Date unavailable"}</span>
         </div>
-        {car.why && <p className="car-description">{car.why}</p>}
         {onInspect && (
           <button
             type="button"
@@ -175,58 +115,6 @@ export function CarCard({
         )}
       </div>
     </article>
-  );
-}
-export function SectionHeading({
-  eyebrow,
-  title,
-  href,
-  action,
-}: {
-  eyebrow?: string;
-  title: string;
-  href?: string;
-  action?: string;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        {eyebrow && <p className="eyebrow text-lime mb-2">{eyebrow}</p>}
-        <h2>{title}</h2>
-      </div>
-      {href && (
-        <Link className="text-link" href={href}>
-          {action || "View all"}
-          <ArrowUpRight size={16} />
-        </Link>
-      )}
-    </div>
-  );
-}
-export function EmptyState({
-  title = "Your story starts on the street.",
-  description = "Your first discovery is out there. Open the scanner and make it yours.",
-  hunt = true,
-}: {
-  title?: string;
-  description?: string;
-  hunt?: boolean;
-}) {
-  return (
-    <div className="empty-state">
-      <span className="empty-icon">
-        <CarFront size={32} />
-      </span>
-      <h3>{title}</h3>
-      <p>{description}</p>
-      {hunt && (
-        <Link href="/hunt" className="btn">
-          <ScanLine size={18} />
-          Start your first hunt
-          <ArrowUpRight size={17} />
-        </Link>
-      )}
-    </div>
   );
 }
 export function LoadingCards({ count = 3 }: { count?: number }) {
@@ -256,93 +144,5 @@ export function ErrorNotice({
         </button>
       )}
     </div>
-  );
-}
-export function RarityGuide() {
-  return (
-    <div className="rarity-guide">
-      {TIERS.map((tier, i) => (
-        <div
-          className={`rarity-guide-item tier-${tier.toLowerCase()}`}
-          key={tier}
-        >
-          <span className="rarity-gem">
-            <Sparkles size={20} />
-          </span>
-          <strong>{tier}</strong>
-          <span className="muted text-xs">
-            {["1–2", "3–5", "6–7", "8–9", "10"][i]} rarity
-          </span>
-          <span className="tier-xp">
-            {["1–4", "9–25", "36–49", "64–81", "100"][i]} XP
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-export function Achievements({ cars }: { cars: Car[] }) {
-  const icons = [Flag, CarFront, Medal, ScanLine, Trophy, Sparkles];
-  return (
-    <div className="achievement-grid">
-      {achievements(cars).map((a, i) => {
-        const Icon = icons[i];
-        return (
-          <article
-            key={a.id}
-            className={`achievement ${a.unlocked ? "unlocked" : ""}`}
-          >
-            <div className="flex justify-between">
-              <span className="achievement-icon">
-                <Icon size={22} />
-              </span>
-              {a.unlocked ? (
-                <Check size={15} className="text-lime" />
-              ) : (
-                <LockKeyhole size={13} className="muted" />
-              )}
-            </div>
-            <h3>{a.name}</h3>
-            <p>{a.description}</p>
-            <div className="achievement-progress">
-              <span
-                style={{
-                  width: `${Math.min(100, (a.current / a.target) * 100)}%`,
-                }}
-              />
-            </div>
-            <span className="text-xs muted">
-              {a.unlocked
-                ? "Unlocked"
-                : `${Math.min(a.current, a.target)} / ${a.target}`}
-            </span>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-export function DailyChallenges() {
-  return (
-    <section className="challenge-panel">
-      <div>
-        <span className="eyebrow text-cyan">
-          <Flag size={14} /> DAILY CHALLENGES
-        </span>
-        <h3>A little inspiration for your next hunt.</h3>
-        <p className="muted text-sm">
-          Find an enthusiast car. Discover a new manufacturer. Take the scenic
-          route.
-        </p>
-      </div>
-      <div className="challenge-preview">
-        <span>PREVIEW</span>
-        <p>
-          Just for the adventure.
-          <br />
-          No challenge rewards or completion tracking.
-        </p>
-      </div>
-    </section>
   );
 }

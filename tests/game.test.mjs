@@ -1,13 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  progression,
-  tierFor,
-  achievements,
-  collectionStats,
-  filterCars,
-  spottedDate,
-} from "../lib/game.ts";
+import { progression, tierFor, filterCars, spottedDate } from "../lib/game.ts";
 const car = (
   id,
   rarity,
@@ -70,33 +63,6 @@ test("rarity guide has unambiguous boundaries and legendary requires rarity 10",
       "Legendary",
     ],
   );
-});
-test("empty collection earns no achievements; nine is not legendary", () => {
-  assert.ok(achievements([]).every((a) => !a.unlocked && a.current === 0));
-  const items = [car("1", 9)];
-  const awards = achievements(items);
-  assert.equal(awards.find((a) => a.id === "first").unlocked, true);
-  assert.equal(awards.find((a) => a.id === "rare").unlocked, true);
-  assert.equal(awards.find((a) => a.id === "legend").unlocked, false);
-  assert.equal(awards.find((a) => a.id === "scout").unlocked, false);
-});
-test("collection milestones derive from sightings and manufacturer identity ignores case", () => {
-  const cars = [
-    car("1", 10, "Porsche"),
-    car("2", 2, "porsche"),
-    car("3", 7, "Ferrari"),
-    car("4", 2, "BMW"),
-    car("5", 4, "Lexus"),
-    car("6", 3, "Toyota"),
-  ];
-  assert.deepEqual(collectionStats(cars), {
-    count: 6,
-    legendary: 1,
-    manufacturers: 5,
-  });
-  const awards = achievements(cars);
-  assert.equal(awards.filter((a) => a.unlocked).length, 5);
-  assert.equal(awards.find((a) => a.id === "builder").unlocked, false);
 });
 test("filters combine stored rarity with search and sorting does not mutate source", () => {
   const cars = [

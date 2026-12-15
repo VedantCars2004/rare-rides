@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useGame } from "./GameExperience";
 type SceneControls = {
   rotate: (delta: number) => void;
-  reset: () => void;
   refresh: () => void;
 };
 export default function GarageScene({ active }: { active: boolean }) {
@@ -48,6 +47,33 @@ export default function GarageScene({ active }: { active: boolean }) {
         renderer.domElement.setAttribute("aria-hidden", "true");
         element.appendChild(renderer.domElement);
         const scene = new T.Scene();
+        // Install disposal before building geometry so a failed setup also
+        // releases its context, textures, shadow targets, and canvas.
+        cleanup = () => {
+          api.current = null;
+          const geometries = new Set<import("three").BufferGeometry>();
+          const materials = new Set<import("three").Material>();
+          const textures = new Set<import("three").Texture>();
+          scene.traverse((object) => {
+            if (object instanceof T.DirectionalLight) object.dispose();
+            if (object instanceof T.Mesh || object instanceof T.LineSegments) {
+              geometries.add(object.geometry);
+              for (const material of Array.isArray(object.material)
+                ? object.material
+                : [object.material]) {
+                materials.add(material);
+                if ("map" in material && material.map instanceof T.Texture)
+                  textures.add(material.map);
+              }
+            }
+          });
+          textures.forEach((texture) => texture.dispose());
+          materials.forEach((material) => material.dispose());
+          geometries.forEach((geometry) => geometry.dispose());
+          renderer.dispose();
+          renderer.forceContextLoss();
+          renderer.domElement.remove();
+        };
         scene.fog = new T.FogExp2(0x080f17, 0.035);
         const camera = new T.PerspectiveCamera(42, 1, 0.1, 90);
         const steel = new T.MeshStandardMaterial({
@@ -366,9 +392,15 @@ export default function GarageScene({ active }: { active: boolean }) {
         const glow = new T.PointLight(0xb5f55a, 12, 10, 2);
         glow.position.set(-3, 1.5, 2);
         scene.add(glow);
-        let angle = 0.78,
+        // The camera stays inside the room. Only the collectible turns;
+        // orbiting the camera lets the room's walls occlude it on narrow screens.
+        let angle = 0,
+          targetAngle = 0,
+          ambientTime = 0,
           frame = 0,
           last = 0,
+          contextLost = false,
+          renderFailed = false,
           width = 1,
           height = 1;
         const cancel = () => {
@@ -377,37 +409,63 @@ export default function GarageScene({ active }: { active: boolean }) {
         };
         const render = (now = performance.now()) => {
           frame = 0;
-          if (disposed) return;
+          if (disposed || contextLost || renderFailed || document.hidden)
+            return;
           const config = settings.current;
-          if (now - last > 31 || !config.motion) {
-            const pan =
-              config.active && config.motion
-                ? Math.sin(now * 0.0001) * 0.065
-                : 0;
-            const a = angle + pan;
-            camera.position.set(
-              Math.cos(a) * (width / height < 0.8 ? 16.5 : 10.2),
-              width / height < 0.8 ? 5.3 : 3.8,
-              Math.sin(a) * (width / height < 0.8 ? 16.5 : 10.2),
-            );
-            camera.lookAt(0, 0.7, 0);
-            paint.color.set(config.paint);
-            renderer.render(scene, camera);
-            last = now;
+          const dt = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60;
+          last = now;
+          if (config.active) {
+            if (config.motion) {
+              angle = T.MathUtils.damp(angle, targetAngle, 18, dt);
+              ambientTime += dt;
+            } else angle = targetAngle;
+            if (Math.abs(targetAngle - angle) < 0.0001) {
+              angle = targetAngle;
+              // Keep precision after many complete turns without a visible jump.
+              const turns = Math.trunc(angle / (Math.PI * 2)) * Math.PI * 2;
+              angle -= turns;
+              targetAngle -= turns;
+            }
+            car.rotation.y = angle + Math.sin(ambientTime * 0.35) * 0.025;
           }
-          if (config.active && config.motion && !document.hidden)
+          try {
+            renderer.render(scene, camera);
+          } catch {
+            renderFailed = true;
+            cancel();
+            setStatus("fallback");
+            return;
+          }
+          if (config.active && config.motion)
             frame = requestAnimationFrame(render);
         };
         const refresh = () => {
           cancel();
-          renderer.setPixelRatio(
-            settings.current.low ? 1 : Math.min(devicePixelRatio, 1.5),
-          );
+          if (disposed || contextLost || renderFailed) return;
           width = element.clientWidth;
           height = element.clientHeight;
           if (!width || !height) return;
-          renderer.setSize(width, height);
+          // Avoid reallocating the GPU buffer when a popup or preference
+          // changes. One resize, followed immediately by a complete frame.
+          const ratio = settings.current.low
+            ? 1
+            : Math.min(devicePixelRatio, 1.5);
+          const size = renderer.getSize(new T.Vector2());
+          if (
+            size.x !== width ||
+            size.y !== height ||
+            renderer.getPixelRatio() !== ratio
+          )
+            renderer.setDrawingBufferSize(width, height, ratio);
           camera.aspect = width / height;
+          const portrait = width / height < 0.8;
+          const radius = portrait ? 16.5 : 10.2;
+          camera.position.set(
+            Math.cos(0.78) * radius,
+            portrait ? 5.3 : 3.8,
+            Math.sin(0.78) * radius,
+          );
+          camera.lookAt(0, 0.7, 0);
           camera.setViewOffset(
             width,
             height,
@@ -417,19 +475,24 @@ export default function GarageScene({ active }: { active: boolean }) {
             height,
           );
           camera.updateProjectionMatrix();
+          paint.color.set(settings.current.paint);
           last = 0;
           render();
         };
         api.current = {
           rotate: (delta) => {
-            angle += delta;
-            last = 0;
-            if (!frame) render();
-          },
-          reset: () => {
-            angle = 0.78;
-            last = 0;
-            if (!frame) render();
+            if (
+              !Number.isFinite(delta) ||
+              !settings.current.active ||
+              contextLost ||
+              renderFailed
+            )
+              return;
+            targetAngle += delta;
+            if (!frame) {
+              last = 0;
+              render();
+            }
           },
           refresh,
         };
@@ -439,37 +502,37 @@ export default function GarageScene({ active }: { active: boolean }) {
         document.addEventListener("visibilitychange", visibility);
         const lost = (event: Event) => {
           event.preventDefault();
+          contextLost = true;
           cancel();
-          api.current = null;
           if (!disposed) setStatus("fallback");
         };
+        const restored = () => {
+          if (disposed) return;
+          contextLost = false;
+          renderFailed = false;
+          refresh();
+          if (!renderFailed && !renderer.getContext().isContextLost())
+            setStatus("webgl");
+        };
         renderer.domElement.addEventListener("webglcontextlost", lost);
+        renderer.domElement.addEventListener("webglcontextrestored", restored);
+        const releaseResources = cleanup;
         cleanup = () => {
           cancel();
           resize.disconnect();
           document.removeEventListener("visibilitychange", visibility);
           renderer.domElement.removeEventListener("webglcontextlost", lost);
-          api.current = null;
-          scene.traverse((object) => {
-            if (object instanceof T.Mesh || object instanceof T.LineSegments) {
-              object.geometry.dispose();
-              const materials = Array.isArray(object.material)
-                ? object.material
-                : [object.material];
-              for (const material of materials) {
-                if ("map" in material && material.map instanceof T.Texture)
-                  material.map.dispose();
-                material.dispose();
-              }
-            }
-          });
-          renderer.dispose();
-          renderer.forceContextLoss();
-          renderer.domElement.remove();
+          renderer.domElement.removeEventListener(
+            "webglcontextrestored",
+            restored,
+          );
+          releaseResources();
         };
         setStatus("webgl");
         refresh();
       } catch {
+        cleanup();
+        cleanup = () => {};
         if (!disposed) setStatus("fallback");
       }
     }
@@ -480,6 +543,7 @@ export default function GarageScene({ active }: { active: boolean }) {
     };
   }, []);
   useEffect(() => {
+    if (!active) drag.current = null;
     api.current?.refresh();
   }, [active, motion, preferences.paint, preferences.lowGraphics]);
   return (
@@ -574,7 +638,7 @@ export default function GarageScene({ active }: { active: boolean }) {
         </svg>
       </div>
       <div ref={host} className="garage-canvas" />
-      {active && (
+      {active && status === "webgl" && (
         <div
           className="scene-interaction"
           role="region"
@@ -588,15 +652,26 @@ export default function GarageScene({ active }: { active: boolean }) {
             }
           }}
           onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) return;
             drag.current = { x: event.clientX, id: event.pointerId };
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={(event) => {
             if (!drag.current || drag.current.id !== event.pointerId) return;
-            api.current?.rotate((event.clientX - drag.current.x) * 0.008);
+            api.current?.rotate(
+              ((event.clientX - drag.current.x) /
+                Math.max(host.current?.clientWidth || 1, 320)) *
+                Math.PI *
+                2,
+            );
             drag.current.x = event.clientX;
           }}
-          onPointerUp={() => {
+          onPointerUp={(event) => {
+            if (drag.current?.id !== event.pointerId) return;
+            event.currentTarget.releasePointerCapture(event.pointerId);
+            drag.current = null;
+          }}
+          onLostPointerCapture={() => {
             drag.current = null;
           }}
           onPointerCancel={() => {
@@ -604,15 +679,15 @@ export default function GarageScene({ active }: { active: boolean }) {
           }}
         >
           <span className="sr-only" id="showroom-controls-help">
-            Drag or use the left and right arrow keys to rotate the showroom.
-            The model is illustrative and not a photo of a collected car.
+            Drag or use the left and right arrow keys to rotate the car. The
+            model is illustrative and not a photo of a collected car.
           </span>
         </div>
       )}
       {active && (
         <span className="simple-scene-hint">
           {status === "webgl"
-            ? "Drag to look around"
+            ? "Drag to rotate"
             : status === "loading"
               ? "Opening showroom…"
               : "Illustrated showroom"}

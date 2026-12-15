@@ -690,6 +690,158 @@ test("showroom remains interactive and works without WebGL", async ({
   await expect(page.getByRole("dialog", { name: "How to play" })).toBeVisible();
   await accessibility(page);
 });
+// Inspect real rendered pixels without the lime HUD obscuring a missing car.
+async function showroomFrame(page: Page) {
+  const png = await page.locator(".garage-canvas canvas").screenshot({
+    style:
+      ".simple-hud,.game-view,.scene-interaction{visibility:hidden!important}",
+  });
+  const pixels = await page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let green = 0,
+      background = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      if (g > r * 1.05 && g > b * 1.25 && g > 65 && r > 35) green++;
+      // Above the car: rotating the collectible must leave the room stationary.
+      if (i < canvas.width * canvas.height * 4 * 0.25)
+        background = (Math.imul(background, 31) + r + g * 3 + b * 7) | 0;
+    }
+    return { green, background };
+  }, png.toString("base64"));
+  return { ...pixels, png };
+}
+test("complete rotations keep the car visible and the camera inside the showroom", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await home(page, false);
+  await expect(page.locator(".garage-stage")).toHaveAttribute(
+    "data-renderer",
+    "webgl",
+  );
+  const initial = await showroomFrame(page);
+  const control = page.getByRole("region", {
+    name: "Interactive showroom. Stylized vehicle illustration.",
+  });
+  let changed = false;
+  // More than two revolutions, reversing direction halfway through.
+  for (const direction of ["ArrowRight", "ArrowLeft"]) {
+    for (let angle = 0; angle < 12; angle++) {
+      await control.focus();
+      for (let i = 0; i < 4; i++) await page.keyboard.press(direction);
+      const frame = await showroomFrame(page);
+      expect(frame.green).toBeGreaterThan(2000);
+      expect(frame.background).toBe(initial.background);
+      changed ||= !frame.png.equals(initial.png);
+      await expect(page.locator(".garage-stage")).toHaveAttribute(
+        "data-renderer",
+        "webgl",
+      );
+    }
+  }
+  expect(changed).toBe(true);
+  expect(errors).toEqual([]);
+});
+test("animated dragging survives resizing, popups, and GPU context loss", async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "rare-rides-game-preferences-v1",
+      JSON.stringify({
+        sound: false,
+        motion: true,
+        lowGraphics: false,
+        paint: "#c5f65b",
+      }),
+    ),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await home(page, false);
+  const stage = page.locator(".garage-stage");
+  await expect(stage).toHaveAttribute("data-renderer", "webgl");
+  const initial = await showroomFrame(page);
+  const bounds = (await page.locator(".scene-interaction").boundingBox())!;
+  const start = {
+    x: bounds.x + bounds.width * 0.35,
+    y: bounds.y + bounds.height * 0.6,
+  };
+  const distance = bounds.width * 0.55;
+  if (isMobile) {
+    const touch = await context.newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    for (let i = 1; i <= 16; i++)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: start.x + (distance * i) / 16, y: start.y }],
+      });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await touch.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + distance, start.y, { steps: 16 });
+    await page.mouse.up();
+  }
+  const dragged = await showroomFrame(page);
+  expect(dragged.green).toBeGreaterThan(2000);
+  expect(dragged.background).toBe(initial.background);
+  expect(dragged.png.equals(initial.png)).toBe(false);
+  await page.getByRole("button", { name: "How to play" }).click();
+  await close(page);
+  await page.setViewportSize(
+    isMobile ? { width: 844, height: 390 } : { width: 1100, height: 740 },
+  );
+  await expect(stage).toHaveAttribute("data-renderer", "webgl");
+  expect((await showroomFrame(page)).green).toBeGreaterThan(2000);
+  await page.setViewportSize(
+    isMobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+  );
+  // Exercise the actual driver extension, rather than a synthetic DOM event.
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      ".garage-canvas canvas",
+    )!;
+    const extension = canvas
+      .getContext("webgl2")!
+      .getExtension("WEBGL_lose_context")!;
+    (
+      window as typeof window & { restoreShowroom?: () => void }
+    ).restoreShowroom = () => extension.restoreContext();
+    extension.loseContext();
+  });
+  await expect(stage).toHaveAttribute("data-renderer", "fallback");
+  await expect(page.locator(".showroom-fallback")).toBeVisible();
+  await expect(page.locator(".garage-canvas")).toBeHidden();
+  await page.getByRole("button", { name: "How to play" }).click();
+  await close(page);
+  await page.evaluate(() =>
+    (
+      window as typeof window & { restoreShowroom: () => void }
+    ).restoreShowroom(),
+  );
+  await expect(stage).toHaveAttribute("data-renderer", "webgl");
+  expect((await showroomFrame(page)).green).toBeGreaterThan(2000);
+  await expect(page.locator(".showroom-fallback")).toBeHidden();
+});
 test("motion preference respects the device and unsupported fullscreen gives guidance", async ({
   page,
 }) => {
